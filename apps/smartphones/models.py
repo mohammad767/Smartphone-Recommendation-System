@@ -29,14 +29,15 @@ class Brand(models.Model):
 
 
 class Chipset(models.Model):
-
-    name = models.CharField(
-        max_length=100,
-        unique=True
-    )
+    name = models.CharField(max_length=100, unique=True)
 
     antutu_score = models.PositiveIntegerField(
         help_text="AnTuTu v10 benchmark score"
+    )
+
+    geekbench_single = models.PositiveIntegerField(
+        null=True,
+        blank=True
     )
 
     geekbench_multi = models.PositiveIntegerField(
@@ -44,15 +45,26 @@ class Chipset(models.Model):
         blank=True
     )
 
+    cpu_cores = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True
+    )
 
-    class Meta:
-        ordering = ["name"]
-        verbose_name = "Chipset"
-        verbose_name_plural = "Chipsets"
+    cpu_frequency_ghz = models.FloatField(
+        null=True,
+        blank=True
+    )
 
+    gpu = models.CharField(
+        max_length=100,
+        null=True,
+        blank=True
+    )
 
-    def __str__(self):
-        return self.name
+    gpu_frequency_mhz = models.PositiveIntegerField(
+        null=True,
+        blank=True
+    )
 
 
 
@@ -60,13 +72,27 @@ class Smartphone(models.Model):
     
 
     DISPLAY_TYPE = (
-        ("OLED","OLED"),
-        ("IPS","IPS",),
-        ("LCD","LCD"),
-        ("AMOLED","AMOLED"),
-        ("S-AMOLED","S-AMOLED")
-        
-    )
+    
+    ("LCD", "LCD"),
+    ("IPS_LCD", "IPS LCD"),
+    ("TFT", "TFT"),
+    ("LTPS_LCD", "LTPS LCD"),
+
+   
+    ("OLED", "OLED"),
+    ("POLED", "P-OLED"),
+    ("AMOLED", "AMOLED"),
+    ("SUPER_AMOLED", "Super AMOLED"),
+    ("DYNAMIC_AMOLED", "Dynamic AMOLED"),
+    ("DYNAMIC_AMOLED_2X", "Dynamic AMOLED 2X"),
+    ("LTPO_OLED", "LTPO OLED"),
+    ("LTPO_AMOLED", "LTPO AMOLED"),
+
+    
+    ("SUPER_RETINA_XDR", "Super Retina XDR"),
+    ("RETINA_XDR", "Retina XDR"),
+    ("XDR_OLED", "XDR OLED"),
+)
 
     name = models.CharField(
         max_length=200,
@@ -127,7 +153,7 @@ class Smartphone(models.Model):
 
     display_ppi = models.PositiveIntegerField()
     
-    display_type = models.CharField(max_length=10,choices=DISPLAY_TYPE)
+    display_type = models.CharField(max_length=20,choices=DISPLAY_TYPE)
 
 
 
