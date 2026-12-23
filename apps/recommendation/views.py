@@ -6,7 +6,9 @@ from rest_framework.pagination import PageNumberPagination
 
 from apps.smartphones.models import Smartphone
 from .serializers import RecommendationSerializer
-from .engine import get_recommendations
+from .engine import get_recommendations, rank_phones
+from apps.users.models import UserPreference
+from apps.users.serializers import UserPreferenceWriteSerializer
 from .scoring import calculate_and_save_scores_bulk
 
 
@@ -34,8 +36,24 @@ class RecommendationAPIView(APIView):
     def get(self, request):
         recommendations = get_recommendations(request.user)
 
+        return self.paginate(request, recommendations)
+
+    def paginate(self, request, recommendations):
+        if request.query_params.get("sourced_only") == "1":
+            recommendations = [item for item in recommendations if item["source_url"]]
         paginator = RecommendationPagination()
         page = paginator.paginate_queryset(recommendations, request, view=self)
         serializer = RecommendationSerializer(page, many=True)
 
         return paginator.get_paginated_response(serializer.data)
+
+
+class PreviewAPIView(RecommendationAPIView):
+    permission_classes = []
+    http_method_names = ["post", "options"]
+
+    def post(self, request):
+        serializer = UserPreferenceWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        preference = UserPreference(**serializer.validated_data)
+        return self.paginate(request, rank_phones(preference))

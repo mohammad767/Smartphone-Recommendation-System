@@ -91,6 +91,7 @@ class PriceHistoryAdmin(admin.ModelAdmin):
     list_display = (
         "smartphone",
         "price",
+        "source_url",
         "created_at",
     )
 

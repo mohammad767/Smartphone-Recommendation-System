@@ -180,6 +180,7 @@ class Smartphone(models.Model):
     
     
     technolife_url = models.URLField(max_length=500,null=True,blank=True)
+    digikala_id = models.PositiveBigIntegerField(null=True, blank=True, unique=True)
     
     
     created_at = models.DateTimeField(
@@ -226,6 +227,7 @@ class PriceHistory(models.Model):
 
 
     price = models.PositiveBigIntegerField()
+    source_url = models.URLField(blank=True, default="", editable=False)
 
 
     created_at = models.DateTimeField(

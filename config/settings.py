@@ -27,15 +27,24 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/5.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = "django-insecure-kfq(*v!o**vk3@fmgud#1)bz@x@35!0c9akaj!ei!gk4hk5ojw"
+from django.core.management.utils import get_random_secret_key
+from django.core.exceptions import ImproperlyConfigured
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.getenv("DJANGO_DEBUG", "0") == "1"
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
+if not SECRET_KEY:
+    if not DEBUG and os.getenv("DJANGO_ALLOWED_HOSTS"):
+        raise ImproperlyConfigured("Set DJANGO_SECRET_KEY before deployment.")
+    SECRET_KEY = get_random_secret_key()
 
-ALLOWED_HOSTS = []
-
-
-# Application definition
+ALLOWED_HOSTS = os.getenv("DJANGO_ALLOWED_HOSTS", "localhost 127.0.0.1 [::1]").split()
+OTP_WEBHOOK_URL = os.getenv("OTP_WEBHOOK_URL", "")
+OTP_WEBHOOK_TOKEN = os.getenv("OTP_WEBHOOK_TOKEN", "")
+OTP_SENDER = os.getenv("OTP_SENDER")
+if not OTP_SENDER and OTP_WEBHOOK_URL and OTP_WEBHOOK_TOKEN:
+    OTP_SENDER = "apps.accounts.services.otp.send_webhook"
+MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_URL = "/media/"
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -45,6 +54,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "rest_framework",
+    "rest_framework_simplejwt.token_blacklist",
     "django_filters",
     
     "apps.smartphones",
@@ -182,3 +192,16 @@ SIMPLE_JWT = {
     "BLACKLIST_AFTER_ROTATION": True,
 
 }
+
+# Enable only after HTTPS is available on the configured host.
+if os.getenv("DJANGO_HTTPS_ONLY") == "1":
+    if DEBUG or not os.getenv("DJANGO_SECRET_KEY") or not os.getenv("DJANGO_ALLOWED_HOSTS"):
+        raise ImproperlyConfigured("HTTPS mode requires explicit hosts, a secret key and DEBUG off.")
+    SECURE_SSL_REDIRECT = True
+    SECURE_HSTS_SECONDS = 3600
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    if os.getenv("DJANGO_HSTS_PRELOAD") == "1":
+        SECURE_HSTS_SECONDS = 31536000
+        SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+        SECURE_HSTS_PRELOAD = True

@@ -41,7 +41,7 @@ REFERENCE_MAX = {
     "geekbench_single": 4000,
     "geekbench_multi": 15000,
     "cpu_cores": 12,
-    "cpu_frequency_mhz": 5000,
+    "cpu_frequency_ghz": 5,
     "gpu_frequency_mhz": 1600,
 
     
@@ -88,8 +88,8 @@ def performance_score(phone):
     )
 
     cpu_frequency = _scale(
-        chipset.cpu_frequency_mhz,
-        REFERENCE_MAX["cpu_frequency_mhz"],
+        chipset.cpu_frequency_ghz,
+        REFERENCE_MAX["cpu_frequency_ghz"],
     )
 
     cpu_cores = _scale(
@@ -207,7 +207,7 @@ def calculate_and_save_scores(phone):
     for field, value in scores.items():
         setattr(phone, field, value)
 
-    phone.save(update_fields=list(scores.keys()))
+    Smartphone.objects.filter(pk=phone.pk).update(**scores)
 
 
 def calculate_and_save_scores_bulk(phones):

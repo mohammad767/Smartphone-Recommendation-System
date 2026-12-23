@@ -20,6 +20,8 @@ class RequestOTPSerializer(serializers.Serializer):
     def validate_phone(self, value):
 
         PHONE_VALIDATOR(value)
+        if value.startswith("+98") and not value.startswith("+989"):
+            raise serializers.ValidationError("Invalid mobile number.")
 
         # normalize phone number
         if value.startswith("+98"):

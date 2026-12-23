@@ -18,7 +18,7 @@ from apps.recommendation.scoring import (  # adjust import path to match your mo
 
 
 class ScoringTestCase(TestCase):
-    
+
     @classmethod
     def setUpTestData(cls):
         cls.brand = Brand.objects.create(name="Samsung")
@@ -41,9 +41,11 @@ class ScoringTestCase(TestCase):
         main_camera_mp=200,
     )
 
+    _phone_names = itertools.count()
+
     def _make_phone(self, chipset=None, **overrides):
-       
-        kwargs = {**self.DEFAULT_PHONE_KWARGS, **overrides}
+
+        kwargs = {**self.DEFAULT_PHONE_KWARGS, "name": f"Phone-{next(self._phone_names)}", **overrides}
         return Smartphone.objects.create(
             brand=self.brand,
             chipset=chipset or self.chipset,
@@ -66,13 +68,13 @@ class ScoringTestCase(TestCase):
         self.assertEqual(_scale(None, 100), 0)
 
     def test_scale_clamps_at_100(self):
-        
+
         self.assertEqual(_scale(500, 100), 100)
 
     def test_scale_zero_value(self):
         self.assertEqual(_scale(0, 100), 0)
 
-   
+
 
     def test_performance_score_in_range(self):
         phone = self._make_phone()
@@ -87,7 +89,7 @@ class ScoringTestCase(TestCase):
         cpu = (1100000 / REFERENCE_MAX["antutu"]) * 100
         ram = (12 / REFERENCE_MAX["ram"]) * 100
         storage = (4 / REFERENCE_MAX["storage_speed"]) * 100
-        expected = round(cpu * 0.6 + ram * 0.25 + storage * 0.15, 2)
+        expected = round((cpu * 0.45 + 60 * 0.20) * 0.85 + ram * 0.10 + storage * 0.05, 2)
 
         self.assertEqual(performance_score(phone), expected)
 
@@ -105,11 +107,11 @@ class ScoringTestCase(TestCase):
                 self.assertGreater(performance_score(high), performance_score(low))
 
     def test_performance_score_unknown_storage_type_defaults_to_rank_one(self):
-        known = self._make_phone(storage_type="emmc")  
-        unknown = self._make_phone(storage_type="some_future_storage")  
+        known = self._make_phone(storage_type="emmc")
+        unknown = self._make_phone(storage_type="some_future_storage")
         self.assertEqual(performance_score(known), performance_score(unknown))
 
-    
+
 
     def test_battery_score_in_range(self):
         phone = self._make_phone()
@@ -137,7 +139,7 @@ class ScoringTestCase(TestCase):
                 high = self._make_phone(**high_kwargs)
                 self.assertGreater(battery_score(high), battery_score(low))
 
-    
+
     def test_display_score_in_range(self):
         phone = self._make_phone()
         score = display_score(phone)
@@ -146,7 +148,7 @@ class ScoringTestCase(TestCase):
 
     def test_display_score_matches_formula(self):
         phone = self._make_phone(
-            display_refresh_hz=120, display_ppi=505, display_type="S-AMOLED"
+            display_refresh_hz=120, display_ppi=505, display_type="DYNAMIC_AMOLED"
         )
 
         refresh = (120 / REFERENCE_MAX["refresh"]) * 100
@@ -160,7 +162,7 @@ class ScoringTestCase(TestCase):
         cases = [
             ("display_refresh_hz", dict(display_refresh_hz=60), dict(display_refresh_hz=120)),
             ("display_ppi", dict(display_ppi=500), dict(display_ppi=505)),
-            ("display_type", dict(display_type="OLED"), dict(display_type="S-AMOLED")),
+            ("display_type", dict(display_type="OLED"), dict(display_type="DYNAMIC_AMOLED")),
         ]
         for label, low_kwargs, high_kwargs in cases:
             with self.subTest(field=label):
@@ -169,12 +171,12 @@ class ScoringTestCase(TestCase):
                 self.assertGreater(display_score(high), display_score(low))
 
     def test_display_score_unknown_display_type_defaults_to_rank_one(self):
-       
-        known = self._make_phone(display_type="LCD")  
-        unknown = self._make_phone(display_type="FUTURE")  
+
+        known = self._make_phone(display_type="TFT")
+        unknown = self._make_phone(display_type="FUTURE")
         self.assertEqual(display_score(known), display_score(unknown))
 
-    
+
 
     def test_camera_score_in_range(self):
         phone = self._make_phone()
@@ -194,11 +196,11 @@ class ScoringTestCase(TestCase):
         self.assertGreater(camera_score(high), camera_score(low))
 
     def test_camera_score_caps_at_100_above_reference_max(self):
-        
+
         phone = self._make_phone(main_camera_mp=300)
         self.assertLessEqual(camera_score(phone), 100)
 
-    
+
 
     def test_compute_scores_returns_all_four_fields_and_matches_individual_calls(self):
         phone = self._make_phone()
@@ -214,12 +216,12 @@ class ScoringTestCase(TestCase):
         self.assertEqual(scores["camera_score"], camera_score(phone))
 
     def test_compute_scores_runs_no_queries(self):
-       
+
         phone = self._make_phone()
         with self.assertNumQueries(0):
             compute_scores(phone)
 
-   
+
     def test_calculate_and_save_scores_persists_all_four_fields(self):
         phone = self._make_phone()
         calculate_and_save_scores(phone)
@@ -230,7 +232,7 @@ class ScoringTestCase(TestCase):
         self.assertEqual(phone.display_score, display_score(phone))
         self.assertEqual(phone.camera_score, camera_score(phone))
 
-   
+
 
     def test_calculate_and_save_scores_bulk_persists_for_every_phone(self):
         phone_a = self._make_phone(main_camera_mp=150)
@@ -252,9 +254,9 @@ class ScoringTestCase(TestCase):
         self.assertIsNotNone(phone.performance_score)
 
     def test_calculate_and_save_scores_bulk_empty_list_does_not_error(self):
-        calculate_and_save_scores_bulk([])  
+        calculate_and_save_scores_bulk([])
 
-    
+
 
     def test_get_phone_scores_reads_stored_fields(self):
         phone = self._make_phone()

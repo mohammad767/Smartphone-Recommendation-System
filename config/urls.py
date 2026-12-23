@@ -18,11 +18,13 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import path, include
 
+from django.views.generic import TemplateView
+
 urlpatterns = [
+    path("", TemplateView.as_view(template_name="recommendation/index.html")),
     path("admin/", admin.site.urls),
-    path("api/",include("apps.smartphones.urls")),
-    path("auth/",include("apps.accounts.urls")),
-    path("user/",include("apps.users.urls")),
-    path("api/recommendations/",include("apps.recommendation.urls"))
-    
+    path("api/", include("apps.smartphones.urls")),
+    path("auth/", include("apps.accounts.urls")),
+    path("user/", include("apps.users.urls")),
+    path("api/recommendations/", include("apps.recommendation.urls")),
 ]

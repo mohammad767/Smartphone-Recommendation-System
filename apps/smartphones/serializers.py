@@ -48,6 +48,7 @@ class ChipsetSerializer(serializers.ModelSerializer):
             "name",
             "antutu_score",
             "geekbench_multi",
+            "geekbench_single", "cpu_cores", "cpu_frequency_ghz", "gpu", "gpu_frequency_mhz",
         ]
 
 
@@ -62,6 +63,7 @@ class ChipsetWriteSerializer(serializers.ModelSerializer):
             "name",
             "antutu_score",
             "geekbench_multi",
+            "geekbench_single", "cpu_cores", "cpu_frequency_ghz", "gpu", "gpu_frequency_mhz",
         ]
 
 
@@ -97,6 +99,7 @@ class SmartphoneReadSerializer(serializers.ModelSerializer):
             "battery_mah",
             "fast_charging_w",
 
+            "display_type",
             "display_refresh_hz",
             "display_ppi",
 
@@ -145,6 +148,7 @@ class SmartphoneWriteSerializer(serializers.ModelSerializer):
             "battery_mah",
             "fast_charging_w",
 
+            "display_type",
             "display_refresh_hz",
             "display_ppi",
 
@@ -222,6 +226,7 @@ class PriceHistoryReadSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "price",
+            "source_url",
             "created_at",
         ]
 
@@ -299,6 +304,7 @@ class SmartphoneDetailSerializer(serializers.ModelSerializer):
             "battery_mah",
             "fast_charging_w",
 
+            "display_type",
             "display_refresh_hz",
             "display_ppi",
 

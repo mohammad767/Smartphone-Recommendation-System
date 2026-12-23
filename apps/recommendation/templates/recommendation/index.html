@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>گوشی‌یار | پیشنهاد گوشی</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;padding:28px 5%;max-width:1260px;background:#f4f6fb;color:#19253e;font:16px/1.9 Tahoma,sans-serif}
+header,section,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{border-bottom:1px solid #dfe4ef;padding-bottom:16px}
+header strong{color:#4338ca;font-size:23px}
+h1{font-size:clamp(25px,4vw,40px);margin:28px 0 0}
+p,small{color:#526079;margin:4px 0 16px}
+main{display:grid;grid-template-columns:310px 1fr;gap:24px;align-items:start}
+form,article{background:white;border:1px solid #e0e5ef;border-radius:20px;padding:22px}
+form{display:grid;gap:14px}
+label,button,select,input{font:inherit;width:100%}
+input,select,button{padding:9px;border-radius:10px;border:1px solid #dbe1ef;background:white}
+input[type=range]{accent-color:#5146d9;padding:0;margin:6px 0;direction:ltr}
+button{color:white;background:#4438ca;cursor:pointer;border:none}
+button:disabled{opacity:.6}
+h2,h3{font-size:18px;margin:0}
+article{margin:0 0 14px}
+article:first-child{border-color:#9c91ed}
+b,output{color:#493fc3}
+.score{background:#eeedff;padding:6px 12px;border-radius:12px;white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;font-size:14px}
+progress{display:block;width:100%;height:9px;accent-color:#15967f}
+[hidden]{display:none}
+@media(max-width:800px){main{grid-template-columns:1fr}.grid{grid-template-columns:1fr 1fr}header{flex-wrap:wrap}h3{font-size:16px}}
+</style>
+<header><strong>گوشی‌یار</strong><small>قیمت‌های بدون منبع ممکن است نمونه باشند.</small></header>
+<h1>کدام گوشی برای شما مناسب‌تر است؟</h1>
+<p>بودجه و اهمیت هر ویژگی را تعیین کنید. برند دلخواه تا ۱۰ امتیاز بیشتر می‌گیرد.</p>
+<main>
+<form>
+<label>حداقل قیمت (تومان)<input name="min_price" type="number" min="1" placeholder="بدون محدودیت"></label>
+<label>حداکثر قیمت (تومان)<input name="max_price" type="number" min="1" placeholder="بدون محدودیت"></label>
+<label>برند دلخواه<select name="preferred_brand"><option value="">همهٔ برندها</option></select></label>
+<div id="weights"></div>
+<button>نمایش پیشنهادها</button>
+</form>
+<div aria-live="polite">
+<p id="message"></p><div id="results"></div>
+<button id="more" hidden>پیشنهادهای بیشتر</button>
+</div>
+</main>
+<script>
+const form = document.querySelector('form');
+const labels = {performance:'عملکرد', camera:'دوربین', battery:'باتری', display:'نمایشگر'};
+const format = number => number.toLocaleString('fa-IR');
+const results = document.querySelector('#results');
+const message = document.querySelector('#message');
+const more = document.querySelector('#more');
+function add(parent,tag,text='',cls=''){
+  const el=document.createElement(tag);
+  el.textContent=text;
+  el.className=cls;
+  parent.append(el);
+  return el;
+}
+for(const [key,title] of Object.entries(labels)){
+  const label=add(document.querySelector('#weights'),'label');
+  const line=add(label,'span',title,'row');
+  const value=add(line,'output',format(50));
+  const input=add(label,'input');
+  input.type='range';
+  input.name=key+'_weight';
+  input.oninput=()=>value.value=format(+input.value);
+}
+function show(item){
+  const phone=item.smartphone;
+  const card=add(results,'article');
+  const line=add(card,'section');
+  add(line,'h3',phone.name).dir='auto';
+  add(line,'b',format(item.recommendation_score)+' از ۱۰۰','score');
+  add(card,'small',phone.brand.name+' · رم '+format(phone.ram_gb)+' · حافظه '+format(phone.storage_gb)+' گیگابایت');
+  add(card,'p',format(item.latest_price)+' تومان');
+  const source=add(card,"small","ثبت قیمت در "+new Date(item.priced_at).toLocaleString("fa-IR")+" · ");
+  if(item.source_url){
+    const link=add(source,"a",item.source_url.startsWith("https://www.zoomit.ir/")?"زومیت":"دیجی‌کالا");
+    link.href=item.source_url;
+    link.rel="noopener noreferrer";
+    link.target="_blank";
+  }else source.append("بدون منبع فروشگاهی");
+  const grid=add(card,'div','','grid');
+  for(const [key,title] of Object.entries(labels)){
+    const score=item.breakdown[key];
+    const cell=add(grid,'div',title+' '+format(score));
+    const bar=add(cell,'progress');
+    bar.max=100;
+    bar.value=score;
+  }
+}
+let filters,page;
+async function search(reset){
+  more.hidden=true;
+  if(reset){
+    results.replaceChildren();
+    filters=Object.fromEntries([...new FormData(form)].filter(([,v])=>v!==''));
+    page=1;
+  }
+  message.textContent='در حال بررسی گوشی‌ها…';
+  form.querySelector('button').disabled=true;
+  try{
+    const response=await fetch('/api/recommendations/preview/?page='+page,{
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(filters)
+    });
+    if(response.status===400){
+      message.textContent='بازهٔ قیمت را بررسی کنید و حداقل یک اولویت بالاتر از صفر انتخاب کنید.';
+      return;
+    }
+    if(!response.ok)throw Error();
+    const data=await response.json();
+    message.textContent=data.count?format(data.count)+' پیشنهاد به ترتیب امتیاز':'گوشی‌ای پیدا نشد. بازهٔ قیمت را تغییر دهید.';
+    data.results.forEach(show);
+    more.hidden=!data.next;
+    page++;
+  }catch{
+    message.textContent='دریافت پیشنهادها ناموفق بود. دوباره تلاش کنید.';
+  }finally{form.querySelector('button').disabled=false}
+}
+form.onsubmit=event=>{event.preventDefault();search(true)};
+more.onclick=()=>search(false);
+fetch('/api/brands/').then(r=>r.json()).then(({data})=>{
+  for(const brand of data)add(form.elements.preferred_brand,'option',brand.name).value=brand.id;
+}).catch(()=>form.elements.preferred_brand.disabled=true);
+search(true);
+</script>
+</html>

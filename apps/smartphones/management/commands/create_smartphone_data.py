@@ -8,6 +8,7 @@ from apps.smartphones.models import (
 )
 
 from datetime import date
+from django.db import transaction
 
 
 
@@ -16,6 +17,7 @@ class Command(BaseCommand):
     help = "Create smartphone sample data"
 
 
+    @transaction.atomic
     def handle(self, *args, **kwargs):
 
 
@@ -197,6 +199,7 @@ class Command(BaseCommand):
                     "battery_mah": item["battery"],
                     "fast_charging_w": item["charging"],
 
+                    "display_type": "OLED",
                     "display_refresh_hz": item["refresh"],
                     "display_ppi": item["ppi"],
 
@@ -207,10 +210,8 @@ class Command(BaseCommand):
             )
 
 
-            PriceHistory.objects.create(
-                smartphone=smartphone,
-                price=item["price"]
-            )
+            if not smartphone.price_history.exists():
+                PriceHistory.objects.create(smartphone=smartphone, price=item["price"])
 
 
         self.stdout.write(

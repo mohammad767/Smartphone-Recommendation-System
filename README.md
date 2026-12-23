@@ -1,124 +1,93 @@
-## Project Structure
+# گوشی‌یار | Smartphone Recommendation System
 
-The project follows a modular Django architecture to keep the code clean, scalable, and maintainable.
+برنامهٔ فارسی پیشنهاد گوشی با Django و PostgreSQL. کاربر بدون ثبت‌نام می‌تواند در صفحهٔ اصلی بودجه، اولویت‌ها و برند دلخواه را انتخاب کند. ورود و ذخیرهٔ ترجیحات از طریق API انجام می‌شود.
 
-```text
-Smartphone_Recommendation_System/
+## اجرای محلی با Docker Compose
 
-│
-├── config/
-│   ├── settings.py          # Django project settings
-│   ├── urls.py              # Main URL configuration
-│   ├── asgi.py
-│   └── wsgi.py
-│
-├── apps/
-│   │
-│   ├── smartphones/
-│   │   ├── models.py        # Smartphone database models
-│   │   ├── serializers.py   # API data serialization
-│   │   ├── views.py         # Smartphone views/API endpoints
-│   │   ├── urls.py
-│   │   └── admin.py
-│   │
-│   ├── users/
-│   │   ├── models.py        # User preference models
-│   │   ├── views.py
-│   │   └── serializers.py
-│   │
-│   ├── recommendation/
-│   │   ├── engine.py        # Recommendation logic
-│   │   ├── scoring.py       # Weighted scoring algorithms
-│   │   └── services.py      # Recommendation services
-│   │
-│   └── common/
-│       ├── utils.py         # Shared helper functions
-│       └── constants.py
-│
-├── data/
-│   └── smartphone_data.json # Initial smartphone dataset
-│
-├── tests/
-│   ├── test_models.py
-│   ├── test_api.py
-│   └── test_recommendation.py
-│
-├── docker/
-│   └── Dockerfile
-│
-├── requirements.txt
-├── docker-compose.yml
-├── manage.py
-└── README.md
+۱. از روی `.env.example` فایل `.env` بسازید. برای `DB_PASSWORD` و `DJANGO_SECRET_KEY` دو مقدار تصادفی مجزا تعیین کنید. برای هر مقدار می‌توانید یک بار `openssl rand -hex 48` اجرا کنید. فایل را به گیت اضافه نکنید. اگر پایگاه داده از قبل وجود دارد همان تنظیمات قبلی آن را حفظ کنید.
+
+۲. در پوشهٔ پروژه اجرا کنید.
+
+```sh
+docker compose up --build -d
+docker compose logs -f web
 ```
 
-## Structure Explanation
+۳. پس از شروع وب‌سرور، در ترمینال دیگری داده‌های نمونه را اضافه کنید. صفحهٔ اصلی روی پورت ۸۰۰۰ میزبان محلی در دسترس است. برای مدیریت اطلاعات از مسیر `/admin/` استفاده کنید.
 
-### config/
+```sh
+docker compose exec web python manage.py create_smartphone_data
+docker compose exec web python manage.py createsuperuser
+docker compose exec web pytest -q
+docker compose down
+```
 
-Contains the main Django project configuration:
+دستور آخر سرویس‌ها را متوقف می‌کند. اطلاعات PostgreSQL در volume باقی می‌ماند. برای ساخت تصویر در شبکه‌هایی با گواهی سازمانی، Dockerfile ورودی اختیاری BuildKit به نام `ca_bundle` را می‌پذیرد.
 
-* Database settings
-* Installed applications
-* Global URL routing
-* Server configuration
+## اجرا با Python 3.12 و PostgreSQL 16
 
-### smartphones/
+یک پایگاه داده بسازید و مقادیر `DB_*` را در فایل محیطی تنظیم کنید. کاربر تست باید امکان ساخت پایگاه دادهٔ آزمایشی داشته باشد.
 
-Responsible for managing smartphone data.
+```sh
+python3.12 -m venv .venv
+. .venv/bin/activate
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py create_smartphone_data
+python manage.py check
+pytest -q
+python manage.py runserver
+```
 
-Responsibilities:
+## پیشنهادها و قیمت
 
-* Smartphone database models
-* Device specifications
-* API endpoints
-* Smartphone management
+- پنج مدل نمونه با قیمت فرضی به تومان وجود دارد. تکرار دستور ساخت داده، قیمت جدیدی برای گوشی دارای سابقه ثبت نمی‌کند. اتصال فروشگاه اختیاری است و به شناسهٔ تأییدشده نیاز دارد.
+- آخرین قیمت هر گوشی باید در بازهٔ انتخابی باشد. هر دو مرز شامل می‌شوند. گوشی بدون قیمت از پیشنهادها کنار گذاشته می‌شود.
+- میانگین وزنی چهار امتیاز عملکرد، باتری، دوربین و نمایشگر محاسبه می‌شود. وزن‌ها از صفر تا صد هستند و حداقل یکی باید مثبت باشد. برای برند دلخواه ۱۰ امتیاز تا سقف ۱۰۰ اضافه می‌شود. در امتیاز برابر، گوشی ارزان‌تر اول است.
+- امتیازها در `apps/recommendation/scoring.py` محاسبه می‌شوند. فرکانس CPU برحسب گیگاهرتز است. ذخیرهٔ گوشی یا تغییر تراشه امتیازها را به‌روز می‌کند. پس از تغییر فرمول یا ورود گروهی داده، مدیر می‌تواند با `PATCH /api/recommendations/calc-score/` همه را دوباره محاسبه کند.
 
-### users/
+نمونهٔ درخواست بدون ورود برای پورت پیش‌فرض محلی
 
-Handles user-related features.
+```sh
+curl -X POST http://127.0.0.1:8000/api/recommendations/preview/ \
+  -H 'Content-Type: application/json' \
+  -d '{"max_price":90000000,"camera_weight":90,"battery_weight":70}'
+```
 
-Responsibilities:
+## ورود و API
 
-* User accounts
-* User preferences
-* Recommendation requirements
+- خواندن `/api/brands/` و `/api/smartphones/` عمومی است. تغییر کاتالوگ و ثبت قیمت در `/api/smartphones/<id>/prices/` دسترسی مدیر می‌خواهد.
+- برای پیامک، `OTP_WEBHOOK_URL` و `OTP_WEBHOOK_TOKEN` را برای درگاه HTTPS سازگار تنظیم کنید. درگاه درخواست POST با هدر Bearer و بدنهٔ JSON شامل `phone` و `code` می‌گیرد و باید در صورت پذیرش پاسخ 2xx بدهد. بدون درگاه، درخواست کد پاسخ 503 می‌دهد.
+- به `POST /auth/request-otp/` شمارهٔ موبایل را با کلید `phone` بدهید. سپس `temp_token` و کد شش‌رقمی `otp` را به `POST /auth/verify-otp/` بفرستید. کد دو دقیقه اعتبار دارد و صدور کد تازه قبلی را باطل می‌کند.
+- برای درخواست‌های شخصی از هدر `Authorization: Bearer <access>` استفاده کنید. در `POST /auth/token/refresh/` توکن `refresh` را بفرستید و توکن تازه را جایگزین کنید.
+- پروفایل از `/auth/profile/` با GET و PATCH در دسترس است. ترجیحات را با POST در `/user/preferences/` بسازید و با PATCH تغییر دهید. برای حذف حد بودجه مقدار null بفرستید. پیشنهادهای ذخیره‌شده را با `GET /api/recommendations/` دریافت کنید.
 
-### recommendation/
+## پیش از استقرار
 
-The core of the project.
+Compose برای توسعه است. در استقرار، کلید ثابت و محرمانه، `DJANGO_DEBUG=0`، دامنه‌های مجاز با فاصله در `DJANGO_ALLOWED_HOSTS`، فعال‌سازی `DJANGO_HTTPS_ONLY=1` پس از برقراری HTTPS و انتقال صحیح پروتکل به Django، سرویس فایل‌های رسانه‌ای و استاتیک و کش مشترک برای محدودیت درخواست بین پردازه‌ها را تنظیم کنید. از وب‌سرور مناسب استقرار استفاده کنید و `python manage.py check --deploy` را اجرا کنید. کلید موقت محلی با هر راه‌اندازی عوض می‌شود و توکن‌های قبلی را بی‌اعتبار می‌کند.
 
-Responsibilities:
+گزینهٔ `DJANGO_HSTS_PRELOAD=1` را فقط در حالت HTTPS و پس از اطمینان از پشتیبانی دائمی HTTPS روی **تمام زیردامنه‌ها** فعال کنید. این گزینه سیاست یک‌سالهٔ HSTS را اعمال می‌کند و ثبت دامنه در فهرست مرورگرها مرحله‌ای جداگانه است.
 
-* Analyze user preferences
-* Compare smartphone features
-* Calculate recommendation scores
-* Rank suitable smartphones
+## قیمت زومیت
 
-### common/
+پس از اجرای migrate و ایجاد داده‌های نمونه، در پوشهٔ اصلی پروژه اجرا کنید. در Docker قبل از دستورها از `docker compose exec web` استفاده کنید.
 
-Contains reusable components shared across applications.
+```sh
+python manage.py sync_prices
+python manage.py sync_prices --apply
+```
 
-Examples:
+دستور اول پیش‌نمایش است. دومی قیمت تومانی را همراه نشانی صفحهٔ محصول ذخیره می‌کند. با `--phone 1` فقط گوشی دارای شناسهٔ داخلی ۱ بررسی می‌شود. برای اجرای دوره‌ای، دستور دوم را در زمان‌بند سرور قرار دهید. زمان‌بندی پیش‌فرض فعال نیست.
 
-* Helper functions
-* Constants
-* Common utilities
+مسیر زومیت از نام انگلیسی برند و مدل ساخته می‌شود. برنامه فقط وقتی قیمت را ثبت می‌کند که مدل و رم و ظرفیت مشخص باشند و قیمت پایه با واحد ریالی داده‌های ساختاریافته سازگار باشد. در صورت ناموجودی، ابهام یا تغییر ساختار صفحه، قیمت قبلی حفظ می‌شود. ثبت دوبارهٔ قیمت یکسان از همان منبع رکورد تکراری نمی‌سازد. پارامتر `?sourced_only=1` در هر دو مسیر پیشنهاد، نتایج را به قیمت‌های دارای منبع محدود می‌کند. این گزینه موجودی لحظه‌ای را تضمین نمی‌کند.
 
-### data/
+## دیجی‌کالا (اختیاری)
 
-Stores initial or imported smartphone datasets.
+هنگام بررسی زنده، درخواست جست‌وجو به همان نشانی هدایت شد. تا رفع این مشکل از زومیت استفاده کنید.
 
-The project can receive data from the separate Smartphone Price Tracker project.
+1. `python manage.py sync_prices --source digikala --discover` صفحهٔ اول جست‌وجو در `https://api.digikala.com/v1/search/` را با نام برند، مدل و حافظه بررسی می‌کند. جست‌وجو هیچ داده‌ای نمی‌نویسد. گزینهٔ `--phone 1` به شناسهٔ داخلی گوشی اشاره دارد.
+2. مدل، رم، ظرفیت، وضعیت رجیستری و نسخه را در صفحهٔ محصول بررسی کنید. در پنل مدیریت گوشی، بخش عددی بعد از `dkp-` را در `digikala_id` ثبت کنید. اگر تطابق قطعی نیست، فیلد را خالی بگذارید.
+3. `python manage.py sync_prices --source digikala` فقط پیش‌نمایش است. مسیر جزئیات `https://api.digikala.com/v1/product/<id>/` است. فرض اتصال این است که `default_variant.price.selling_price` به ریال است. قبل از ثبت، قیمت تومانی را با صفحهٔ همان محصول مقایسه کنید. قیمت دیجی‌کالا در محیط توسعه تأیید نشد.
+4. `python manage.py sync_prices --source digikala --apply` قیمت‌های معتبر را ذخیره می‌کند. برای اجرای دوره‌ای پس از اعتبارسنجی، همین دستور را با زمان‌بند سرور اجرا کنید. زمان‌بندی پیش‌فرض فعال نیست.
 
-### tests/
-
-Contains automated tests for:
-
-* Database models
-* API functionality
-* Recommendation algorithms
-
-### docker/
-
-Contains containerization configuration for running the project consistently in different environments.
+بررسی عنوان انگلیسی محافظه‌کارانه است و ممکن است برخی محصولات را رد کند. مشخصات سخت‌افزاری موجود تغییر نمی‌کنند. قیمت مربوط به پیشنهاد پیش‌فرض فروشگاه است. خطا یا ناموجودی قیمت قبلی را حذف نمی‌کند. زمان ثبت نشان‌دهندهٔ آخرین تغییر ثبت‌شده است. در صورت خطای یک محصول، تغییرات موفق قبلی باقی می‌ماند.

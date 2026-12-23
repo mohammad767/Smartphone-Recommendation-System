@@ -7,6 +7,10 @@ from rest_framework.generics import get_object_or_404
 def get_recommendations(user):
     user_preference = get_object_or_404(UserPreference, user=user)
 
+    return rank_phones(user_preference)
+
+
+def rank_phones(user_preference):
     if user_preference.min_price is not None and user_preference.max_price is not None:
         if user_preference.min_price > user_preference.max_price:
             return []
@@ -16,9 +20,7 @@ def get_recommendations(user):
     performance_weight = user_preference.performance_weight
     display_weight = user_preference.display_weight
 
-    total_weight = (
-        camera_weight + battery_weight + performance_weight + display_weight
-    )
+    total_weight = camera_weight + battery_weight + performance_weight + display_weight
 
     if total_weight == 0:
         return []
@@ -43,13 +45,19 @@ def get_recommendations(user):
         ):
             final_score = min(100, final_score + 10)
 
-        recommendations.append({
-            "smartphone": phone,
-            "latest_price": phone.latest_price,
-            "score": round(final_score, 2),
-            "breakdown": scores,
-        })
+        recommendations.append(
+            {
+                "smartphone": phone,
+                "latest_price": phone.latest_price,
+                "source_url": phone.source_url,
+                "priced_at": phone.priced_at,
+                "score": round(final_score, 2),
+                "breakdown": scores,
+            }
+        )
 
-    recommendations.sort(key=lambda item: item["score"], reverse=True)
+    recommendations.sort(
+        key=lambda item: (-item["score"], item["latest_price"], item["smartphone"].pk)
+    )
 
     return recommendations

@@ -43,7 +43,7 @@ class UserPreferenceWriteSerializer(serializers.ModelSerializer):
 
     def validate_min_price(self, value):
 
-        if value <= 0:
+        if value is not None and value <= 0:
             raise serializers.ValidationError(
                 "Minimum price must be greater than 0."
             )
@@ -52,7 +52,7 @@ class UserPreferenceWriteSerializer(serializers.ModelSerializer):
 
     def validate_max_price(self, value):
 
-        if value <= 0:
+        if value is not None and value <= 0:
             raise serializers.ValidationError(
                 "Maximum price must be greater than 0."
             )
@@ -80,4 +80,8 @@ class UserPreferenceWriteSerializer(serializers.ModelSerializer):
                 "Minimum price cannot be greater than maximum price."
             )
 
+        current = self.instance or UserPreference()
+        if not any(attrs.get(key, getattr(current, key)) for key in
+                   ("camera_weight", "performance_weight", "battery_weight", "display_weight")):
+            raise serializers.ValidationError("Choose at least one priority.")
         return attrs
