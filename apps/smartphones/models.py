@@ -258,3 +258,22 @@ class PriceHistory(models.Model):
 
     def __str__(self):
         return f"{self.smartphone.name} - {self.price}"
+
+class PriceCheck(models.Model):
+    """Last completed lookup for a phone, independent of price history."""
+
+    class Status(models.TextChoices):
+        AVAILABLE = "available"
+        OUT_OF_STOCK = "out_of_stock"
+        UNMATCHED = "unmatched"
+        ERROR = "error"
+
+    smartphone = models.OneToOneField(
+        Smartphone, on_delete=models.CASCADE, related_name="price_check"
+    )
+    source = models.CharField(max_length=16)
+    status = models.CharField(max_length=16, choices=Status)
+    checked_at = models.DateTimeField()
+    verified_price = models.ForeignKey(
+        PriceHistory, null=True, on_delete=models.CASCADE, related_name="+"
+    )

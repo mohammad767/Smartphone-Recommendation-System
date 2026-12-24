@@ -1,3 +1,22 @@
+x-price-process: &price-process
+  profiles: [prices]
+  image: ${COMPOSE_PROJECT_NAME}-web
+  pull_policy: never
+  user: "1000:1000"
+  restart: unless-stopped
+  environment:
+    DB_NAME: ${DB_NAME}
+    DB_USER: ${DB_USER}
+    DB_PASSWORD: ${DB_PASSWORD}
+    DB_HOST: db
+    DB_PORT: "5432"
+    CELERY_BROKER_URL: redis://redis:6379/0
+  depends_on:
+    web:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
 services:
   web:
     build:
@@ -22,6 +41,26 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), timeout=3).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  redis:
+    profiles: [prices]
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  price-worker:
+    <<: *price-process
+    command: celery -A config.celery:app worker --loglevel=INFO --concurrency=1
+  price-beat:
+    <<: *price-process
+    command: celery -A config.celery:app beat --loglevel=INFO --schedule=/tmp/price-schedule
   db:
     image: postgres:16
     volumes:

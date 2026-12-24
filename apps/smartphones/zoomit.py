@@ -11,6 +11,10 @@ class Unavailable(ValueError):
     """No unambiguous in-stock price for this configuration."""
 
 
+class OutOfStock(Unavailable):
+    """Explicitly marked unavailable by the store."""
+
+
 def slug(value):
     return re.sub("[^a-z0-9]+", "-", value.lower()).strip("-")
 
@@ -31,7 +35,10 @@ def read_product(page, phone):
         data = json.loads(script.text)
         if not isinstance(data, dict):
             continue
-        for item in data.get("@graph", [data]):
+        graph = data.get("@graph", [data])
+        if not isinstance(graph, list):
+            continue
+        for item in graph:
             if (
                 isinstance(item, dict)
                 and item.get("@type") == "Product"
@@ -57,26 +64,45 @@ def page_data(page):
                 yield row[1]
 
 
+def product_variants(data, phone):
+    for match in re.finditer(r'"product":(?=\{"slug":")', data):
+        item, _ = json.JSONDecoder().raw_decode(data, match.end())
+        if item.get("slug") != product_slug(phone):
+            continue
+        yield item
+
+
 def parse(phone, html):
     page = BeautifulSoup(html, "html.parser")
     product = read_product(page, phone)
+    data = "".join(page_data(page))
+    variants = list(product_variants(data, phone))
     offers = product.get("offers")
+    if (
+        not offers
+        and variants
+        and all(item.get("inStock") is False for item in variants)
+    ):
+        raise OutOfStock("Out of stock")
+    if (
+        isinstance(offers, dict)
+        and offers.get("availability") == "https://schema.org/OutOfStock"
+    ):
+        raise OutOfStock("Out of stock")
     if (
         not isinstance(offers, dict)
         or offers.get("availability") != "https://schema.org/InStock"
     ):
-        raise Unavailable("Out of stock")
+        raise Unavailable("No confirmed availability")
     if offers.get("priceCurrency") != "IRR" or type(offers.get("lowPrice")) is not int:
         raise ValueError("Unexpected price format")
-    data = "".join(page_data(page))
     ram_options = set(
         re.findall(rf"(?<!\d){phone.storage_gb} گیگابایت / (\d+) گیگابایت رم", data)
     )
     if ram_options != {str(phone.ram_gb)}:
         raise Unavailable("Missing or ambiguous RAM configuration")
-    for match in re.finditer(r'"product":(?=\{"slug":")', data):
-        item, _ = json.JSONDecoder().raw_decode(data, match.end())
-        if item.get("slug") != product_slug(phone) or item.get("inStock") is not True:
+    for item in variants:
+        if item.get("inStock") is not True:
             continue
         scopes = item.get("scopes")
         if (

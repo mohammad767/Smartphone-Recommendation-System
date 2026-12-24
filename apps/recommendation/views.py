@@ -34,7 +34,10 @@ class RecommendationAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        recommendations = get_recommendations(request.user)
+        recommendations = get_recommendations(
+            request.user,
+            available_only=request.query_params.get("available_only") == "1",
+        )
 
         return self.paginate(request, recommendations)
 
@@ -56,4 +59,10 @@ class PreviewAPIView(RecommendationAPIView):
         serializer = UserPreferenceWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         preference = UserPreference(**serializer.validated_data)
-        return self.paginate(request, rank_phones(preference))
+        return self.paginate(
+            request,
+            rank_phones(
+                preference,
+                available_only=request.query_params.get("available_only") == "1",
+            ),
+        )

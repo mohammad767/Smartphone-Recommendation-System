@@ -4,7 +4,8 @@ from .models import (
     Brand,
     Chipset,
     Smartphone,
-    PriceHistory
+    PriceHistory,
+    PriceCheck,
 )
 
 
@@ -73,7 +74,14 @@ class ChipsetWriteSerializer(serializers.ModelSerializer):
 # =====================
 
 
+class PriceCheckSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PriceCheck
+        fields = ["source", "status", "checked_at", "verified_price_id"]
+
+
 class SmartphoneReadSerializer(serializers.ModelSerializer):
+    price_check = PriceCheckSerializer(read_only=True, allow_null=True)
 
     brand = BrandSerializer()
 
@@ -87,6 +95,7 @@ class SmartphoneReadSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "name",
+            "price_check",
             "brand",
             "release_date",
 
@@ -115,6 +124,15 @@ class SmartphoneReadSerializer(serializers.ModelSerializer):
 # =====================
 # Smartphone Write
 # =====================
+
+
+class CatalogSerializer(SmartphoneReadSerializer):
+    latest_price = serializers.IntegerField(read_only=True, allow_null=True)
+    priced_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    source_url = serializers.CharField(read_only=True, allow_null=True)
+
+    class Meta(SmartphoneReadSerializer.Meta):
+        fields = SmartphoneReadSerializer.Meta.fields + ["latest_price", "priced_at", "source_url"]
 
 
 class SmartphoneWriteSerializer(serializers.ModelSerializer):
@@ -268,6 +286,7 @@ class PriceHistoryWriteSerializer(serializers.ModelSerializer):
 
 
 class SmartphoneDetailSerializer(serializers.ModelSerializer):
+    price_check = PriceCheckSerializer(read_only=True, allow_null=True)
 
     brand = BrandSerializer()
 
@@ -311,6 +330,7 @@ class SmartphoneDetailSerializer(serializers.ModelSerializer):
             "main_camera_mp",
             
 
+            "price_check",
             "latest_price",
             "price_history",
 

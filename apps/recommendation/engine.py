@@ -4,13 +4,13 @@ from apps.users.models import UserPreference
 from rest_framework.generics import get_object_or_404
 
 
-def get_recommendations(user):
+def get_recommendations(user, *, available_only=False):
     user_preference = get_object_or_404(UserPreference, user=user)
 
-    return rank_phones(user_preference)
+    return rank_phones(user_preference, available_only=available_only)
 
 
-def rank_phones(user_preference):
+def rank_phones(user_preference, *, available_only=False):
     if user_preference.min_price is not None and user_preference.max_price is not None:
         if user_preference.min_price > user_preference.max_price:
             return []
@@ -25,7 +25,7 @@ def rank_phones(user_preference):
     if total_weight == 0:
         return []
 
-    phones = filter_by_price(user_preference)
+    phones = filter_by_price(user_preference, available_only=available_only)
 
     recommendations = []
 

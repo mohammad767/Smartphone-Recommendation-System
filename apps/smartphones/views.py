@@ -3,7 +3,8 @@ from rest_framework.response import Response
 from rest_framework import status
 from django.db.models.deletion import ProtectedError
 from .models import Brand,Smartphone,PriceHistory
-from .serializers import (BrandSerializer,SmartphoneReadSerializer,
+from .catalog import catalog
+from .serializers import (CatalogSerializer, BrandSerializer,SmartphoneReadSerializer,
                             SmartphoneWriteSerializer,SmartphoneDetailSerializer,
                           PriceHistoryReadSerializer,PriceHistoryWriteSerializer,
                           )
@@ -67,8 +68,8 @@ class BrandDetailAPIView(APIView) :
 class SmartphoneAPIView(APIView) :
 
     def get(self,request) :
-        phones = Smartphone.objects.select_related("brand","chipset")
-        serializer = SmartphoneReadSerializer(phones,many=True)
+        phones = catalog(available_only=request.query_params.get("available_only") == "1")
+        serializer = CatalogSerializer(phones,many=True)
         return Response({"data" : serializer.data},status=status.HTTP_200_OK)
     permission_classes = [CatalogPermission]
     def post(self,request) :
@@ -82,7 +83,7 @@ class SmartphoneAPIView(APIView) :
 
 class SmartphoneDetailAPIView(APIView) :
     def get(self,request,pk) :
-        phone = get_object_or_404(Smartphone.objects.select_related("brand","chipset").prefetch_related("price_history"),pk=pk)
+        phone = get_object_or_404(Smartphone.objects.select_related("brand","chipset","price_check").prefetch_related("price_history"),pk=pk)
 
         serializer = SmartphoneDetailSerializer(phone)
         return Response({"data" : serializer.data},status=status.HTTP_200_OK)
@@ -109,7 +110,7 @@ class SmartphoneDetailAPIView(APIView) :
 class PriceHistoryAPIView(APIView) :
     def get(self,request,pk) :
         get_object_or_404(Smartphone, pk=pk)
-        prices = PriceHistory.objects.filter(smartphone_id=pk).order_by("-created_at")
+        prices = PriceHistory.objects.filter(smartphone_id=pk).order_by("-created_at", "-pk")
         serializer = PriceHistoryReadSerializer(prices,many=True)
         return Response({"data" : serializer.data},status=status.HTTP_200_OK)
     permission_classes = [CatalogPermission]

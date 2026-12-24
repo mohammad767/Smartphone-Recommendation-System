@@ -3,9 +3,8 @@ from time import sleep
 from django.core.management.base import BaseCommand, CommandError
 from requests import RequestException
 
-from apps.smartphones.digikala import discover, quote
-from apps.smartphones import zoomit
-from apps.smartphones.services import record
+from apps.smartphones.digikala import discover
+from apps.smartphones.services import check_price, sync_lock
 from apps.smartphones.models import Smartphone
 
 
@@ -22,17 +21,29 @@ class Command(BaseCommand):
         mode.add_argument("--apply", action="store_true")
 
     def handle(self, *args, **opts):
+        if opts["apply"]:
+            with sync_lock() as acquired:
+                if not acquired:
+                    raise CommandError("Another price sync is running.")
+                self.run_checks(opts)
+        else:
+            self.run_checks(opts)
+
+    def run_checks(self, opts):
         phones = Smartphone.objects.select_related("brand").order_by("pk")
         if opts["phone"] is not None:
             phones = phones.filter(pk=opts["phone"])
         if not opts["discover"] and opts["source"] == "digikala":
             phones = phones.filter(digikala_id__gt=0)
         if not phones.exists():
+            if opts["phone"] is None and opts["source"] == "zoomit":
+                self.stdout.write("No phones in catalog yet.")
+                return
             raise CommandError(
                 "No matching phones. Use --discover and assign digikala_id in admin."
             )
         failures = 0
-        for index, phone in enumerate(phones):
+        for index, phone in enumerate(phones.iterator(chunk_size=100)):
             if index:
                 sleep(1)
             try:
@@ -44,16 +55,8 @@ class Command(BaseCommand):
                     for item in candidates:
                         self.stdout.write(f"{item['id']} {item['title_en']}")
                     continue
-                if opts["source"] == "zoomit":
-                    amount = zoomit.quote(phone)
-                    url = zoomit.url(phone)
-                else:
-                    amount = quote(phone)
-                    url = f"https://www.digikala.com/product/dkp-{phone.digikala_id}/"
-                result = record(phone, amount, url) if opts["apply"] else "preview"
-                self.stdout.write(f"{phone.pk} {phone.name}: {amount} toman ({result})")
-            except zoomit.Unavailable as exc:
-                self.stdout.write(f"{phone.pk} {phone.name}: skipped ({exc})")
+                result = check_price(phone, opts["source"], apply=opts["apply"])
+                self.stdout.write(f"{phone.pk} {phone.name}: {result}")
             except (RequestException, ValueError, Smartphone.DoesNotExist) as exc:
                 failures += 1
                 self.stderr.write(f"{phone.pk}: {exc}")
