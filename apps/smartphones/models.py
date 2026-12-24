@@ -32,7 +32,7 @@ class Chipset(models.Model):
     name = models.CharField(max_length=100, unique=True)
 
     antutu_score = models.PositiveIntegerField(
-        help_text="AnTuTu v10 benchmark score"
+        null=True,blank=True,help_text="AnTuTu v10 benchmark score"
     )
 
     geekbench_single = models.PositiveIntegerField(
@@ -129,7 +129,9 @@ class Smartphone(models.Model):
 
     storage_type = models.CharField(
         max_length=20,
+        blank=True,
         choices=[
+            ("nvme","NVMe"),("ufs","UFS"),("ufs2_1","UFS 2.1"),("ufs3_0","UFS 3.0"),("ufs4_1","UFS 4.1"),
             ("emmc", "eMMC"),
             ("ufs2_2", "UFS 2.2"),
             ("ufs3_1", "UFS 3.1"),
@@ -143,7 +145,7 @@ class Smartphone(models.Model):
     battery_mah = models.PositiveIntegerField(default=5000)
 
     fast_charging_w = models.PositiveIntegerField(
-        default=0
+        null=True,blank=True,default=0
     )
 
 
@@ -179,6 +181,7 @@ class Smartphone(models.Model):
     )
     
     
+    zoomit_slug = models.SlugField(max_length=200, unique=True, null=True, blank=True, editable=False)
     technolife_url = models.URLField(max_length=500,null=True,blank=True)
     digikala_id = models.PositiveBigIntegerField(null=True, blank=True, unique=True)
     

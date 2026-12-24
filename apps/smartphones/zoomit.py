@@ -4,7 +4,7 @@ import json
 import re
 
 import requests
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, SoupStrainer
 
 
 class Unavailable(ValueError):
@@ -20,6 +20,8 @@ def slug(value):
 
 
 def product_slug(phone):
+    if getattr(phone, "zoomit_slug", None):
+        return phone.zoomit_slug
     name, brand = slug(phone.name), slug(phone.brand.name)
     if not name or not brand:
         raise ValueError("English model and brand required")
@@ -30,7 +32,7 @@ def url(phone):
     return f"https://www.zoomit.ir/product/{product_slug(phone)}/"
 
 
-def read_product(page, phone):
+def product_at(page, expected_url):
     for script in page.select('script[type="application/ld+json"]'):
         data = json.loads(script.text)
         if not isinstance(data, dict):
@@ -42,11 +44,20 @@ def read_product(page, phone):
             if (
                 isinstance(item, dict)
                 and item.get("@type") == "Product"
-                and item.get("url") == url(phone)
-                and slug(str(item.get("alternateName"))) == product_slug(phone)
+                and item.get("url") == expected_url
             ):
                 return item
     raise ValueError("Unrecognized product page")
+
+
+def read_product(page, phone):
+    product = product_at(page, url(phone))
+    expected = (
+        slug(phone.name) if getattr(phone, "zoomit_slug", None) else product_slug(phone)
+    )
+    if slug(str(product.get("alternateName"))) != expected:
+        raise ValueError("Model changed")
+    return product
 
 
 def page_data(page):
@@ -73,7 +84,7 @@ def product_variants(data, phone):
 
 
 def parse(phone, html):
-    page = BeautifulSoup(html, "html.parser")
+    page = BeautifulSoup(html, "html.parser", parse_only=SoupStrainer("script"))
     product = read_product(page, phone)
     data = "".join(page_data(page))
     variants = list(product_variants(data, phone))

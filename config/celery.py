@@ -24,3 +24,11 @@ app.conf.beat_schedule = {
 def initial_sync(sender, **kwargs):
     # A new database should not have to wait six hours for its first check.
     sender.app.send_task(PRICE_TASK, expires=900)
+
+
+if os.getenv("AUTO_IMPORT_PHONES") == "1":
+    app.conf.beat_schedule["discover-phones"] = {
+        "task": "apps.smartphones.tasks.discover_phones",
+        "schedule": timedelta(days=1),
+        "options": {"expires": 3600},
+    }

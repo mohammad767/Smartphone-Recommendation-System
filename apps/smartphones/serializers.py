@@ -9,10 +9,10 @@ from .models import (
 )
 
 
-
 # =====================
 # Brand
 # =====================
+
 
 class BrandSerializer(serializers.ModelSerializer):
 
@@ -32,7 +32,6 @@ class BrandSerializer(serializers.ModelSerializer):
         ]
 
 
-
 # =====================
 # Chipset
 # =====================
@@ -49,9 +48,12 @@ class ChipsetSerializer(serializers.ModelSerializer):
             "name",
             "antutu_score",
             "geekbench_multi",
-            "geekbench_single", "cpu_cores", "cpu_frequency_ghz", "gpu", "gpu_frequency_mhz",
+            "geekbench_single",
+            "cpu_cores",
+            "cpu_frequency_ghz",
+            "gpu",
+            "gpu_frequency_mhz",
         ]
-
 
 
 class ChipsetWriteSerializer(serializers.ModelSerializer):
@@ -64,9 +66,12 @@ class ChipsetWriteSerializer(serializers.ModelSerializer):
             "name",
             "antutu_score",
             "geekbench_multi",
-            "geekbench_single", "cpu_cores", "cpu_frequency_ghz", "gpu", "gpu_frequency_mhz",
+            "geekbench_single",
+            "cpu_cores",
+            "cpu_frequency_ghz",
+            "gpu",
+            "gpu_frequency_mhz",
         ]
-
 
 
 # =====================
@@ -81,12 +86,16 @@ class PriceCheckSerializer(serializers.ModelSerializer):
 
 
 class SmartphoneReadSerializer(serializers.ModelSerializer):
+    performance_estimated = serializers.SerializerMethodField()
+
+    def get_performance_estimated(self, obj) -> bool:
+        return obj.chipset.antutu_score is None
+
     price_check = PriceCheckSerializer(read_only=True, allow_null=True)
 
     brand = BrandSerializer()
 
     chipset = ChipsetSerializer()
-
 
     class Meta:
 
@@ -96,29 +105,23 @@ class SmartphoneReadSerializer(serializers.ModelSerializer):
             "id",
             "name",
             "price_check",
+            "performance_estimated",
+            "zoomit_slug",
             "brand",
             "release_date",
-
             "chipset",
-
             "ram_gb",
             "storage_gb",
             "storage_type",
-
             "battery_mah",
             "fast_charging_w",
-
             "display_type",
             "display_refresh_hz",
             "display_ppi",
-
             "main_camera_mp",
-            
-
             "created_at",
             "updated_at",
         ]
-
 
 
 # =====================
@@ -132,102 +135,73 @@ class CatalogSerializer(SmartphoneReadSerializer):
     source_url = serializers.CharField(read_only=True, allow_null=True)
 
     class Meta(SmartphoneReadSerializer.Meta):
-        fields = SmartphoneReadSerializer.Meta.fields + ["latest_price", "priced_at", "source_url"]
+        fields = SmartphoneReadSerializer.Meta.fields + [
+            "latest_price",
+            "priced_at",
+            "source_url",
+        ]
 
 
 class SmartphoneWriteSerializer(serializers.ModelSerializer):
 
-    brand = serializers.PrimaryKeyRelatedField(
-        queryset=Brand.objects.all()
-    )
+    brand = serializers.PrimaryKeyRelatedField(queryset=Brand.objects.all())
 
-
-    chipset = serializers.PrimaryKeyRelatedField(
-        queryset=Chipset.objects.all()
-    )
-
+    chipset = serializers.PrimaryKeyRelatedField(queryset=Chipset.objects.all())
 
     class Meta:
 
         model = Smartphone
 
         fields = [
-
             "name",
             "brand",
             "release_date",
-
             "chipset",
-
             "ram_gb",
             "storage_gb",
             "storage_type",
-
             "battery_mah",
             "fast_charging_w",
-
             "display_type",
             "display_refresh_hz",
             "display_ppi",
-
             "main_camera_mp",
-            
         ]
 
-
-    def validate_name(self,value):
+    def validate_name(self, value):
 
         if not value.strip():
-            raise serializers.ValidationError(
-                "Name cannot be empty."
-            )
+            raise serializers.ValidationError("Name cannot be empty.")
 
         return value
 
+    def validate_ram_gb(self, value):
 
-
-    def validate_ram_gb(self,value):
-
-        if value <=0:
-            raise serializers.ValidationError(
-                "RAM must be positive."
-            )
+        if value <= 0:
+            raise serializers.ValidationError("RAM must be positive.")
 
         return value
 
+    def validate_storage_gb(self, value):
 
-
-    def validate_storage_gb(self,value):
-
-        if value <=0:
-            raise serializers.ValidationError(
-                "Storage must be positive."
-            )
+        if value <= 0:
+            raise serializers.ValidationError("Storage must be positive.")
 
         return value
 
+    def validate_battery_mah(self, value):
 
-
-    def validate_battery_mah(self,value):
-
-        if value <=0:
-            raise serializers.ValidationError(
-                "Battery must be positive."
-            )
+        if value <= 0:
+            raise serializers.ValidationError("Battery must be positive.")
 
         return value
 
+    def validate_main_camera_mp(self, value):
 
-
-    def validate_main_camera_mp(self,value):
-
-        if value <=0:
-            raise serializers.ValidationError(
-                "Camera must be positive."
-            )
+        if value <= 0:
+            raise serializers.ValidationError("Camera must be positive.")
 
         return value
-
 
 
 # =====================
@@ -249,13 +223,9 @@ class PriceHistoryReadSerializer(serializers.ModelSerializer):
         ]
 
 
-
 class PriceHistoryWriteSerializer(serializers.ModelSerializer):
 
-    smartphone = serializers.PrimaryKeyRelatedField(
-        queryset=Smartphone.objects.all()
-    )
-
+    smartphone = serializers.PrimaryKeyRelatedField(queryset=Smartphone.objects.all())
 
     class Meta:
 
@@ -266,18 +236,13 @@ class PriceHistoryWriteSerializer(serializers.ModelSerializer):
             "price",
         ]
 
+    def validate_price(self, value):
 
+        if value <= 0:
 
-    def validate_price(self,value):
-
-        if value <=0:
-
-            raise serializers.ValidationError(
-                "Price must be greater than zero."
-            )
+            raise serializers.ValidationError("Price must be greater than zero.")
 
         return value
-
 
 
 # =====================
@@ -285,67 +250,18 @@ class PriceHistoryWriteSerializer(serializers.ModelSerializer):
 # =====================
 
 
-class SmartphoneDetailSerializer(serializers.ModelSerializer):
-    price_check = PriceCheckSerializer(read_only=True, allow_null=True)
+class SmartphoneDetailSerializer(CatalogSerializer):
+    price_history = PriceHistoryReadSerializer(many=True, read_only=True)
 
-    brand = BrandSerializer()
-
-    chipset = ChipsetSerializer()
-
-
-    latest_price = serializers.SerializerMethodField()
+    class Meta(CatalogSerializer.Meta):
+        fields = CatalogSerializer.Meta.fields + ["price_history"]
 
 
-    price_history = PriceHistoryReadSerializer(
-        many=True
-    )
-
-
-    class Meta:
-
-        model = Smartphone
-
-        fields = [
-
-            "id",
-            "name",
-
-            "brand",
-
-            "release_date",
-
-            "chipset",
-
-            "ram_gb",
-            "storage_gb",
-            "storage_type",
-
-            "battery_mah",
-            "fast_charging_w",
-
-            "display_type",
-            "display_refresh_hz",
-            "display_ppi",
-
-            "main_camera_mp",
-            
-
-            "price_check",
-            "latest_price",
-            "price_history",
-
-            "created_at",
-            "updated_at",
-
+class ComparisonSerializer(CatalogSerializer):
+    class Meta(CatalogSerializer.Meta):
+        fields = CatalogSerializer.Meta.fields + [
+            "camera_score",
+            "battery_score",
+            "display_score",
+            "performance_score",
         ]
-
-
-
-    def get_latest_price(self,obj):
-
-        price = obj.price_history.first()
-
-        if price:
-            return price.price
-
-        return None

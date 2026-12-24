@@ -1,3 +1,5 @@
+from drf_spectacular.utils import extend_schema, extend_schema_view
+from config.api_docs import wrapped
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -8,6 +10,17 @@ from rest_framework.generics import get_object_or_404
 from rest_framework.permissions import IsAuthenticated
 
 
+@extend_schema_view(
+    get=extend_schema(responses=wrapped(UserPreferenceReadSerializer)),
+    post=extend_schema(
+        request=UserPreferenceWriteSerializer,
+        responses=wrapped(UserPreferenceReadSerializer),
+    ),
+    patch=extend_schema(
+        request=UserPreferenceWriteSerializer,
+        responses=wrapped(UserPreferenceReadSerializer),
+    ),
+)
 class UserPreferenceAPIView(APIView):
     permission_classes = [IsAuthenticated]
 

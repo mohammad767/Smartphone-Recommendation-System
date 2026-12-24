@@ -3,32 +3,29 @@ from apps.smartphones.models import Smartphone
 
 STORAGE_SPEED_RANK = {
     "emmc": 1,
+    "ufs2_1": 2,
     "ufs2_2": 2,
+    "ufs3_0": 3,
+    "ufs4_1": 4,
+    "nvme": 4,
     "ufs3_1": 3,
     "ufs4_0": 4,
 }
 
 
 DISPLAY_TYPE_RANK = {
-    
     "TFT": 1.0,
     "LCD": 1.5,
     "IPS_LCD": 2.0,
     "LTPS_LCD": 2.5,
-
-   
     "OLED": 3.0,
     "POLED": 3.5,
     "AMOLED": 4.0,
     "SUPER_AMOLED": 4.5,
-
-    
     "DYNAMIC_AMOLED": 5.0,
     "DYNAMIC_AMOLED_2X": 5.5,
     "LTPO_OLED": 5.5,
     "LTPO_AMOLED": 6.0,
-
-    
     "RETINA_XDR": 5.0,
     "XDR_OLED": 5.0,
     "SUPER_RETINA_XDR": 5.5,
@@ -36,28 +33,19 @@ DISPLAY_TYPE_RANK = {
 
 
 REFERENCE_MAX = {
-    
     "antutu": 2200000,
     "geekbench_single": 4000,
     "geekbench_multi": 15000,
     "cpu_cores": 12,
     "cpu_frequency_ghz": 5,
     "gpu_frequency_mhz": 1600,
-
-    
     "ram": 24,
     "storage_speed": 4,
-
-    
     "battery": 6000,
     "charging": 240,
-
-    
     "display_type": 6,
     "refresh": 165,
     "ppi": 550,
-
-    
     "camera": 200,
 }
 
@@ -121,10 +109,21 @@ def performance_score(phone):
         REFERENCE_MAX["storage_speed"],
     )
 
+    if chipset.antutu_score is None:
+        # Without benchmark data use only the known hardware proxies.
+        parts = [(ram, 2)]
+        if chipset.cpu_cores:
+            parts.append((cpu_cores, 1))
+        if phone.storage_type in STORAGE_SPEED_RANK:
+            parts.append((storage, 1))
+        return round(
+            sum(score * weight for score, weight in parts)
+            / sum(weight for _, weight in parts),
+            2,
+        )
+
     return round(
-        chipset_score * 0.85
-        + ram * 0.10
-        + storage * 0.05,
+        chipset_score * 0.85 + ram * 0.10 + storage * 0.05,
         2,
     )
 
@@ -135,14 +134,16 @@ def battery_score(phone):
         REFERENCE_MAX["battery"],
     )
 
+    if phone.fast_charging_w is None:
+        return round(capacity, 2)
+
     charging = _scale(
         phone.fast_charging_w,
         REFERENCE_MAX["charging"],
     )
 
     return round(
-        capacity * 0.70
-        + charging * 0.30,
+        capacity * 0.70 + charging * 0.30,
         2,
     )
 
@@ -169,9 +170,7 @@ def display_score(phone):
     )
 
     return round(
-        refresh * 0.35
-        + ppi * 0.35
-        + panel_score * 0.30,
+        refresh * 0.35 + ppi * 0.35 + panel_score * 0.30,
         2,
     )
 

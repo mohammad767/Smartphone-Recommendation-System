@@ -11,6 +11,7 @@ x-price-process: &price-process
     DB_HOST: db
     DB_PORT: "5432"
     CELERY_BROKER_URL: redis://redis:6379/0
+    AUTO_IMPORT_PHONES: ${AUTO_IMPORT_PHONES:-0}
   depends_on:
     web:
       condition: service_healthy

@@ -1,3 +1,7 @@
+from drf_spectacular.utils import extend_schema, extend_schema_view
+from config.api_docs import available
+from drf_spectacular.utils import OpenApiParameter
+from .serializers import RecommendationPageSerializer
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -12,12 +16,28 @@ from apps.users.serializers import UserPreferenceWriteSerializer
 from .scoring import calculate_and_save_scores_bulk
 
 
+filters = [
+    available,
+    OpenApiParameter("sourced_only", int),
+    OpenApiParameter("page", int),
+    OpenApiParameter("page_size", int),
+]
+
+
 class RecommendationPagination(PageNumberPagination):
     page_size = 20
     page_size_query_param = "page_size"
     max_page_size = 100
 
 
+@extend_schema_view(
+    patch=extend_schema(
+        request=None,
+        responses={
+            200: {"type": "object", "properties": {"message": {"type": "string"}}}
+        },
+    )
+)
 class CalculateScore(APIView):
     permission_classes = [IsAdminUser]
 
@@ -30,6 +50,9 @@ class CalculateScore(APIView):
         )
 
 
+@extend_schema_view(
+    get=extend_schema(parameters=filters, responses=RecommendationPageSerializer)
+)
 class RecommendationAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -51,6 +74,13 @@ class RecommendationAPIView(APIView):
         return paginator.get_paginated_response(serializer.data)
 
 
+@extend_schema_view(
+    post=extend_schema(
+        parameters=filters,
+        request=UserPreferenceWriteSerializer,
+        responses=RecommendationPageSerializer,
+    )
+)
 class PreviewAPIView(RecommendationAPIView):
     permission_classes = []
     http_method_names = ["post", "options"]

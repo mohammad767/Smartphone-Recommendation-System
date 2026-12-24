@@ -9,3 +9,10 @@ class RecommendationSerializer(serializers.Serializer):
     priced_at = serializers.DateTimeField()
     recommendation_score = serializers.FloatField(source="score")
     breakdown = serializers.DictField()
+
+
+class RecommendationPageSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    next = serializers.URLField(allow_null=True)
+    previous = serializers.URLField(allow_null=True)
+    results = RecommendationSerializer(many=True)

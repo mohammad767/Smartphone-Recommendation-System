@@ -1,3 +1,7 @@
+from drf_spectacular.utils import extend_schema, extend_schema_view
+from config.api_docs import wrapped
+from drf_spectacular.utils import inline_serializer
+from rest_framework import serializers
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -21,6 +25,14 @@ class OTPThrottle(AnonRateThrottle):
     rate = "12/min"
 
 
+@extend_schema_view(
+    post=extend_schema(
+        request=RequestOTPSerializer,
+        responses=inline_serializer(
+            "OTPTicket", fields={"temp_token": serializers.UUIDField()}
+        ),
+    )
+)
 class RequestOTPAPIView(APIView):
     authentication_classes = []
     throttle_classes = [OTPThrottle]
@@ -38,6 +50,19 @@ class RequestOTPAPIView(APIView):
         )
 
 
+@extend_schema_view(
+    post=extend_schema(
+        request=VerifyOTPSerializer,
+        responses=inline_serializer(
+            "TokenPair",
+            fields={
+                "access": serializers.CharField(),
+                "refresh": serializers.CharField(),
+                "user": UserReadSerializer(),
+            },
+        ),
+    )
+)
 class VerifyOTPAPIView(APIView):
     authentication_classes = []
     throttle_classes = [OTPThrottle]
@@ -69,6 +94,12 @@ class VerifyOTPAPIView(APIView):
         )
 
 
+@extend_schema_view(
+    get=extend_schema(responses=wrapped(UserReadSerializer)),
+    patch=extend_schema(
+        request=UserUpdateSerializer, responses=wrapped(UserReadSerializer)
+    ),
+)
 class ProfileAPIView(APIView):
 
     permission_classes = [IsAuthenticated]
