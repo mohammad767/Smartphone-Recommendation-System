@@ -1,5 +1,6 @@
 """Run explicitly with pytest ci/browser.py after building the Next.js app."""
 
+import json
 import os
 import shutil
 import subprocess
@@ -18,6 +19,9 @@ def test_browser(live_server, settings, tmp_path):
     settings.OTP_SENDER = "ci.browser.capture_sms"
     call_command("create_smartphone_data")
     phone = Smartphone.objects.get(name="iPhone 17 Pro")
+    data = Path(__file__).resolve().parents[1] / "apps/smartphones/data/details.json"
+    phone.details = json.loads(data.read_text(encoding="utf-8"))["apple-iphone-17-pro"]
+    phone.save(update_fields=["details"])
     for amount in (120000000, 100000000):
         record_check(
             phone,

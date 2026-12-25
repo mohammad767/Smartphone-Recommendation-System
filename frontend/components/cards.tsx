@@ -19,7 +19,7 @@ export function Photo({ p, large = false }: { p: Phone; large?: boolean }) {
   const key =
     p.zoomit_slug ||
     (p.brand.name + " " + p.name).toLowerCase().replace(/[^a-z0-9]+/g, "-");
-  const url = (images as Record<string, string>)[key];
+  const url = p.image_url || (images as Record<string, string>)[key];
   const sheet = /iphone 17 pro/i.test(p.name)
     ? 0
     : /galaxy s25 ultra/i.test(p.name)

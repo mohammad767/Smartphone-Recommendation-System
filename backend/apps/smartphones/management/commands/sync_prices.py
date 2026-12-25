@@ -17,6 +17,9 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument("--phone", type=int)
         parser.add_argument(
+            "--pages", type=int, default=1, help="Torob listing pages (1-5)"
+        )
+        parser.add_argument(
             "--source", choices=["zoomit", "digikala", *URLS], default="zoomit"
         )
         mode = parser.add_mutually_exclusive_group()
@@ -24,6 +27,10 @@ class Command(BaseCommand):
         mode.add_argument("--apply", action="store_true")
 
     def handle(self, *args, **opts):
+        if not 1 <= opts["pages"] <= 5 or (
+            opts["pages"] != 1 and opts["source"] != "torob"
+        ):
+            raise CommandError("Only Torob supports multiple pages (1-5).")
         if opts["apply"]:
             with sync_lock() as acquired:
                 if not acquired:
@@ -67,7 +74,9 @@ class Command(BaseCommand):
             if opts["discover"]:
                 raise CommandError("Discovery only supports Digikala")
             try:
-                count = sync_listing(opts["source"], phones, opts["apply"])
+                count = sync_listing(
+                    opts["source"], phones, opts["apply"], opts["pages"]
+                )
             except (RequestException, ValueError) as exc:
                 raise CommandError(
                     type(exc).__name__

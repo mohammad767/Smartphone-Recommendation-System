@@ -26,7 +26,8 @@ def matches(phone, product):
     title = re.sub(r"[-,()/]+", " ", product["title_en"].lower())
     title = " ".join(title.split())
     brand = re.escape(phone.brand.name.lower())
-    model = re.escape(phone.name.lower()).replace(r"\ ", r"\s*")
+    name = phone.name.lower().removeprefix(phone.brand.name.lower() + " ")
+    model = re.escape(name).replace(r"\ ", r"\s*")
     # Require the exact model prefix, not e.g. Pro Max for Pro.
     if not re.match(
         rf"^{brand} +{model}(?= (?:dual|single|mobile|5g|4g|\d+ *gb)\b)", title
@@ -43,7 +44,10 @@ def matches(phone, product):
 
 
 def discover(phone):
-    data = fetch("search/", q=f"{phone.brand.name} {phone.name} {phone.storage_gb}GB")
+    name = phone.name
+    if not name.casefold().startswith(phone.brand.name.casefold() + " "):
+        name = f"{phone.brand.name} {name}"
+    data = fetch("search/", q=f"{name} {phone.storage_gb}GB")
     products = data.get("products")
     if not isinstance(products, list):
         raise ValueError("Missing search results")

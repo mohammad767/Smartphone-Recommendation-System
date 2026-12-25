@@ -24,8 +24,17 @@ test("market, version and price history", async ({ page }) => {
   await expect(page.locator("h1")).toHaveText("iPhone 17 Pro");
   await expect(page.getByText("تصویر نمایشی", { exact: true })).toBeVisible();
   await expect(page.locator(".chart svg").first()).toBeVisible();
+  const gallery = page.getByRole("group", { name: "عکس‌های محصول" });
+  const image = page.locator(".detail .product-photo img");
+  const original = await image.getAttribute("src");
+  await gallery.getByRole("button").nth(1).click();
+  await expect(image).not.toHaveAttribute("src", original!);
+  await expect(page.getByText("سیستم‌عامل هنگام عرضه")).toBeVisible();
   await expect(page.locator(".detail .offer")).toContainText("۱۰۰٬۰۰۰٬۰۰۰");
-  await page.locator(".variants [aria-pressed=false]").first().click();
+  await page
+    .locator(".variants:not([role]) [aria-pressed=false]")
+    .first()
+    .click();
   await expect(page).toHaveURL(/storage=1024/);
   await expect(page.locator(".detail .offer")).toContainText("۱۳۰٬۰۰۰٬۰۰۰");
   await page.reload();

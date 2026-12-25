@@ -21,6 +21,9 @@ from .services import check_price
 from .public_cache import public_catalog
 
 
+@override_settings(
+    MIN_PHONE_PRICE=1
+)  # small synthetic prices used in these UI fixtures
 class MarketTests(APITestCase):
     @classmethod
     def setUpTestData(cls):
@@ -109,6 +112,7 @@ class MarketTests(APITestCase):
 
     @patch("apps.smartphones.listings.requests.get")
     def test_listing_sync_records_changes_and_alerts(self, get):
+        self.phone.brand = Smartphone.objects.get(name="Galaxy S25 Ultra").brand
         self.phone.name = "Samsung Galaxy A17 4G"
         self.phone.save()
         variant = self.phone.variants.get()

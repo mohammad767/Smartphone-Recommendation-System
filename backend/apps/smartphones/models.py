@@ -185,6 +185,7 @@ class Smartphone(models.Model):
     )
     
     
+    details = models.JSONField(default=dict, blank=True, editable=False)
     zoomit_slug = models.SlugField(max_length=200, unique=True, null=True, blank=True, editable=False)
     technolife_url = models.URLField(max_length=500,null=True,blank=True)
     digikala_id = models.PositiveBigIntegerField(null=True, blank=True, unique=True)
@@ -280,6 +281,7 @@ class PriceCheck(models.Model):
         Smartphone, on_delete=models.CASCADE, related_name="price_check"
     )
     source = models.CharField(max_length=16)
+    reason = models.CharField(max_length=48, blank=True, default="")
     status = models.CharField(max_length=16, choices=Status)
     checked_at = models.DateTimeField()
     verified_price = models.ForeignKey(
@@ -386,3 +388,21 @@ class SyncRun(models.Model):
     started_at = models.DateTimeField(auto_now_add=True)
     finished_at = models.DateTimeField(null=True)
     status = models.CharField(max_length=16, default="running")
+
+
+class PriceRejection(models.Model):
+    """Most recent suspected outlier per variant and provider, for staff review."""
+
+    variant = models.ForeignKey(PhoneVariant, on_delete=models.CASCADE)
+    source = models.CharField(max_length=16)
+    price = models.BigIntegerField()
+    reference = models.PositiveBigIntegerField(null=True)
+    reason = models.CharField(max_length=32)
+    checked_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["variant", "source"], name="unique_rejected_quote"
+            )
+        ]

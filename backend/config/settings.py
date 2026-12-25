@@ -238,3 +238,7 @@ LOGGING = {
     "loggers": {"phones": {"handlers": ["console"], "level": "INFO", "propagate": False}},
 }
 STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# Toman. Bounds apply to automated quotes, not user-defined alert targets.
+MIN_PHONE_PRICE = 1_000_000
+MAX_PHONE_PRICE = 2_000_000_000

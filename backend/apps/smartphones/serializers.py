@@ -87,10 +87,15 @@ class ChipsetWriteSerializer(serializers.ModelSerializer):
 class PriceCheckSerializer(serializers.ModelSerializer):
     class Meta:
         model = PriceCheck
-        fields = ["source", "status", "checked_at", "verified_price_id"]
+        fields = ["source", "status", "checked_at", "verified_price_id", "reason"]
 
 
 class SmartphoneReadSerializer(serializers.ModelSerializer):
+    image_url = serializers.SerializerMethodField()
+
+    def get_image_url(self, obj) -> str | None:
+        return next(iter(obj.details.get("photos", [])), None)
+
     performance_estimated = serializers.SerializerMethodField()
 
     def get_performance_estimated(self, obj) -> bool:
@@ -116,6 +121,7 @@ class SmartphoneReadSerializer(serializers.ModelSerializer):
             "price_check",
             "performance_estimated",
             "zoomit_slug",
+            "image_url",
             "brand",
             "release_date",
             "chipset",
@@ -283,9 +289,9 @@ class VariantSerializer(serializers.ModelSerializer):
         data = super().to_representation(variant)
         phone = variant.smartphone
         check = phone.effective_check
-        if (
-            has_verified_primary(phone)
-            and (variant.ram_gb, variant.storage_gb) == (phone.ram_gb, phone.storage_gb)
+        if has_verified_primary(phone) and (variant.ram_gb, variant.storage_gb) == (
+            phone.ram_gb,
+            phone.storage_gb,
         ):
             data["offers"].append(
                 OfferSerializer(
@@ -310,14 +316,21 @@ class SmartphoneDetailSerializer(CatalogSerializer):
     price_history = PriceHistoryReadSerializer(many=True, read_only=True)
 
     class Meta(CatalogSerializer.Meta):
-        fields = CatalogSerializer.Meta.fields + ["price_history", "variants"]
+        fields = CatalogSerializer.Meta.fields + [
+            "price_history",
+            "variants",
+            "details",
+        ]
 
 
 class ComparisonSerializer(CatalogSerializer):
     verified_primary_price = serializers.SerializerMethodField()
 
     def get_verified_primary_price(self, phone) -> int | None:
-        return phone.latest_price if has_verified_primary(phone) else None
+        values = [phone.primary_offer]
+        if has_verified_primary(phone):
+            values.append(phone.latest_price)
+        return min((v for v in values if v is not None), default=None)
 
     class Meta(CatalogSerializer.Meta):
         fields = CatalogSerializer.Meta.fields + [

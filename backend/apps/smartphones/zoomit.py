@@ -3,6 +3,7 @@
 import json
 import re
 
+from . import merchants
 import requests
 from bs4 import BeautifulSoup, SoupStrainer
 
@@ -83,6 +84,15 @@ def product_variants(data, phone):
         yield item
 
 
+class Quotes(dict):
+    """Memory pairs, with separately attributed merchant quotes and diagnostics."""
+
+    def __init__(self, pairs, sellers, reason):
+        super().__init__(pairs)
+        self.sellers = sellers
+        self.reason = reason
+
+
 def parse_variants(phone, html):
     page = BeautifulSoup(html, "html.parser", parse_only=SoupStrainer("script"))
     product = read_product(page, phone)
@@ -121,7 +131,18 @@ def parse_variants(phone, html):
             for m in re.finditer(r'"memory":\s*(?=")', data)
         ]
     options = memory_options(" ".join(memory))
+    initial = merchants.initial(data, product_slug(phone))
+    rows = initial.get("online", [])
+    blocked = {
+        row["price"]["amount"]
+        for row in rows
+        if isinstance(row, dict)
+        and isinstance(row.get("price"), dict)
+        and type(row["price"].get("amount")) is int
+        and merchants.unsuitable(row)
+    }
     prices = {}
+    reason = "missing_variants"
     for item in variants:
         if item.get("inStock") is not True:
             continue
@@ -138,12 +159,18 @@ def parse_variants(phone, html):
             or scopes[0]["now"] * 10 != offers["lowPrice"]
         ):
             raise ValueError("Inconsistent price units")
+        reason = "aggregate_only" if len(scopes) == 1 else "no_storage_scope"
         for size, rams in options.items():
             amounts = [s.get("now") for s in scopes if s.get("value") == str(size)]
+            if amounts and len(rams) != 1:
+                reason = "ambiguous_ram"
             if len(rams) != 1 or len(amounts) != 1:
                 continue
             amount = amounts[0]
             key = (next(iter(rams)), size)
+            if type(amount) is int and amount in blocked:
+                reason = "ineligible_offer"
+                continue
             if (
                 type(amount) is int
                 and 0 < amount < 2**63
@@ -151,11 +178,17 @@ def parse_variants(phone, html):
             ):
                 if prices.setdefault(key, amount) != amount:
                     raise ValueError("Conflicting variant prices")
-    return {
+    pairs = {
         (ram, size): prices.get((ram, size))
         for size, rams in options.items()
         for ram in rams
     }
+    sellers = merchants.extract_offers(rows, options)
+    if not pairs:
+        reason = "missing_memory"
+    elif prices or sellers:
+        reason = "alternate_offers"
+    return Quotes(pairs, sellers, reason)
 
 
 def memory_options(text):

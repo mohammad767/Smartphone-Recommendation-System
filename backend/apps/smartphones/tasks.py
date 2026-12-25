@@ -15,7 +15,7 @@ def refresh_market():
         refresh_prices.run()
     finally:
         try:
-            call_command("sync_prices", apply=True, source="torob")
+            call_command("sync_prices", apply=True, source="torob", pages=3)
         except CommandError as exc:
             logging.getLogger(__name__).warning("Torob unavailable: %s", exc)
 

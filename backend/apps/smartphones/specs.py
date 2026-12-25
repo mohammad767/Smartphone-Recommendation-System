@@ -102,6 +102,10 @@ def extract(slug, html):
     }:
         kind = ""
     return dict(
+        details=details(product, fields),
+        _pairs=sorted(
+            (r, s) for s, rs in memory_options(fields[12458]).items() for r in rs
+        ),
         name=name,
         brand=brand,
         release_date=release,
@@ -118,3 +122,38 @@ def extract(slug, html):
         fast_charging_w=number(12492, "وات", True),
         main_camera_mp=number(12466, "مگاپیکسل"),
     )
+
+
+def details(product, fields):
+    """Only copy factual fields and product images from the matched product."""
+    images = product.get("image", [])
+    if isinstance(images, str):
+        images = [images]
+    if not isinstance(images, list):
+        images = []
+    photos = list(
+        dict.fromkeys(
+            u
+            for u in images
+            if isinstance(u, str)
+            and re.fullmatch(r"https://api2\.zoomit\.ir/media/[a-zA-Z0-9._-]{8,300}", u)
+        )
+    )[:5]
+    keys = {
+        12433: "os",
+        12436: "weight",
+        12441: "screen_size",
+        12444: "resolution",
+        12456: "gpu",
+        12480: "selfie",
+        12494: "wireless_charging",
+        12498: "port",
+    }
+    return {
+        "photos": photos,
+        **{
+            key: fields[i]
+            for i, key in keys.items()
+            if fields.get(i) and len(fields[i]) <= 120
+        },
+    }

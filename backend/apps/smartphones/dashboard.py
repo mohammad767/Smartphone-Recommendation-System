@@ -4,6 +4,8 @@ from django.db.models import Count, Max, OuterRef, Subquery
 from django.shortcuts import render
 from django.utils import timezone
 from .models import Smartphone, PhoneVariant, PriceCheck, PriceHistory, SyncRun
+from .merchants import SOURCES
+from .models import PriceRejection
 from .catalog import verified_catalog, fresh_offers
 
 
@@ -12,8 +14,13 @@ def dashboard(request):
     cutoff = timezone.now() - timedelta(days=1)
     runs = SyncRun.objects.order_by("-started_at")
     sources = {
-        name: dict(name=name, offers=0, last=None, run=runs.filter(source=name).first())
-        for name in ("zoomit", "torob", "digikala", "technolife")
+        name: dict(
+            name=name,
+            offers=0,
+            last=None,
+            run=runs.filter(source="zoomit" if name in SOURCES else name).first(),
+        )
+        for name in ("zoomit", "torob", "digikala", "technolife", *SOURCES)
     }
     latest = PriceHistory.objects.filter(smartphone=OuterRef("smartphone_id")).order_by(
         "-created_at", "-pk"
@@ -46,6 +53,15 @@ def dashboard(request):
             "offers": sum(x["offers"] for x in sources.values()),
             "sources": sources.values(),
             "runs": runs[:12],
+            "rejected": PriceRejection.objects.select_related(
+                "variant__smartphone"
+            ).order_by("-checked_at")[:30],
+            "reasons": PriceCheck.objects.exclude(
+                smartphone_id__in=verified_catalog().values("pk")
+            )
+            .values("status", "reason")
+            .annotate(n=Count("pk"))
+            .order_by("-n"),
             "issues": PriceCheck.objects.exclude(status="available")
             .select_related("smartphone")
             .order_by("-checked_at")[:30],

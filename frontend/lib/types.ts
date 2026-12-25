@@ -16,6 +16,7 @@ export type Phone = {
   name: string;
   brand: Brand;
   zoomit_slug: string | null;
+  image_url?: string | null;
   latest_price: number | null;
   source_url: string | null;
   price_check: { checked_at: string; source: string; status: string } | null;
@@ -42,7 +43,20 @@ export type Phone = {
   battery_score?: number;
   display_score?: number;
 };
-export type Detail = Phone & { variants: Variant[] };
+export type Detail = Phone & {
+  variants: Variant[];
+  details?: {
+    photos?: string[];
+    os?: string;
+    weight?: string;
+    screen_size?: string;
+    resolution?: string;
+    gpu?: string;
+    selfie?: string;
+    wireless_charging?: string;
+    port?: string;
+  };
+};
 export type History = { source: string; observed_at: string; price: number };
 export type User = {
   phone: string;
@@ -105,6 +119,22 @@ export const source = (s: string) =>
     torob: "ترب",
     digikala: "دیجی‌کالا",
     technolife: "تکنولایف",
+    z_digikala: "دیجی‌کالا",
+    z_technolife: "تکنولایف",
+    z_bartardigital: "برتر دیجیتال",
+    z_unitech: "یونی‌تک",
+    z_pishromobile: "پیشرو موبایل",
+    z_moboasia: "موبوآسیا",
+    z_avaneed: "آوانید",
+    z_yasertebat: "یاس ارتباط",
+    "z_gooshi-online": "گوشی آنلاین",
+    z_gooshishop: "گوشی‌شاپ",
+    z_mobit: "مبیت",
+    z_farnaa: "فرنا",
+    z_tchmarket: "تی‌سی‌اچ مارکت",
+    z_isatisplus: "ایساتیس پلاس",
+    z_kalabala: "کالا بالا",
+    z_ttaria: "تی‌تی آریا",
   })[s] || s;
 export const phoneLink = (p: Phone) =>
   "/phones/" + p.id + "?ram=" + p.ram_gb + "&storage=" + p.storage_gb;

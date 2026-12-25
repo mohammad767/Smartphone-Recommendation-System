@@ -100,6 +100,11 @@ function Watch({ id, link }: { id: number; link: string }) {
 }
 export function Product({ p, original }: { p: Detail; original?: Variant }) {
   const [v, setV] = useState(original);
+  const [photo, setPhoto] = useState(0);
+  const [expanded, setExpanded] = useState(false);
+  const photos = p.details?.photos || [];
+  const attrs = p.details;
+
   const similar = useQuery({
     queryKey: ["similar", p.id],
     queryFn: () =>
@@ -109,6 +114,14 @@ export function Product({ p, original }: { p: Detail; original?: Variant }) {
   });
   const specs = [
     ["تراشه", p.chipset.name],
+    ["پردازنده گرافیکی", attrs?.gpu],
+    ["سیستم‌عامل هنگام عرضه", attrs?.os],
+    ["وزن", attrs?.weight],
+    ["اندازه نمایشگر", attrs?.screen_size],
+    ["وضوح تصویر", attrs?.resolution],
+    ["دوربین سلفی", attrs?.selfie],
+    ["شارژ بی‌سیم", attrs?.wireless_charging],
+    ["درگاه اتصال", attrs?.port],
     ["فناوری حافظه", p.storage_type?.toUpperCase().replace("_", ".")],
     ["نمایشگر", p.display_type?.replaceAll("_", " ")],
     ["تراکم پیکسل", p.display_ppi + " ppi"],
@@ -135,7 +148,26 @@ export function Product({ p, original }: { p: Detail; original?: Variant }) {
       </div>
       <article className="panel detail">
         <div className="photo-wrap">
-          <Photo p={p} large />
+          <Photo p={{ ...p, image_url: photos[photo] || p.image_url }} large />
+          {photos.length > 1 && (
+            <div
+              className="variants justify-center"
+              role="group"
+              aria-label="عکس‌های محصول"
+            >
+              {photos.map((url, i) => (
+                <button
+                  type="button"
+                  key={url}
+                  aria-label={"تصویر " + num(i + 1)}
+                  aria-pressed={i === photo}
+                  onClick={() => setPhoto(i)}
+                >
+                  {num(i + 1)}
+                </button>
+              ))}
+            </div>
+          )}
           <Actions id={p.id} />
         </div>
         <div>
@@ -178,6 +210,7 @@ export function Product({ p, original }: { p: Detail; original?: Variant }) {
                 key={item.id}
                 aria-pressed={item.id === v?.id}
                 onClick={() => {
+                  setExpanded(false);
                   setV(item);
                   window.history.replaceState(null, "", url(item));
                 }}
@@ -187,21 +220,36 @@ export function Product({ p, original }: { p: Detail; original?: Variant }) {
             ))}
           </div>
           {v?.offers.length ? (
-            v.offers.map((o) => (
-              <div key={o.source} className="between offer">
-                <Price price={o.price} />
-                <small>{date(o.checked_at)}</small>
-                {o.source_url.startsWith("https://") && (
-                  <a
-                    href={o.source_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    مشاهده در {source(o.source)} <ExternalLink size={16} />
-                  </a>
-                )}
-              </div>
-            ))
+            <>
+              {v.offers.some((o) => o.source.startsWith("z_")) && (
+                <small>
+                  پیشنهاد فروشگاه‌ها از طریق زومیت دریافت شده است. پیش از خرید،
+                  موجودی و رجیستری را در فروشگاه بررسی کنید.
+                </small>
+              )}
+              {v.offers.slice(0, expanded ? undefined : 3).map((o) => (
+                <div key={o.source} className="between offer">
+                  <Price price={o.price} />
+                  <small>{date(o.checked_at)}</small>
+                  {o.source_url.startsWith("https://") && (
+                    <a
+                      href={o.source_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      مشاهده در {source(o.source)} <ExternalLink size={16} />
+                    </a>
+                  )}
+                </div>
+              ))}
+              {v.offers.length > 3 && (
+                <Button variant="ghost" onClick={() => setExpanded(!expanded)}>
+                  {expanded
+                    ? "نمایش کمتر"
+                    : "مشاهدهٔ هر " + num(v.offers.length) + " پیشنهاد"}
+                </Button>
+              )}
+            </>
           ) : (
             <p className="muted">
               این نسخه قیمت تأییدشده ندارد. نسخه‌های دیگر را بررسی کنید.
@@ -216,12 +264,14 @@ export function Product({ p, original }: { p: Detail; original?: Variant }) {
             مشخصات فنی
           </h2>
           <dl>
-            {specs.map(([k, a]) => (
-              <div key={k}>
-                <dt>{k}</dt>
-                <dd dir="auto">{a || "—"}</dd>
-              </div>
-            ))}
+            {specs
+              .filter(([, a]) => a !== undefined)
+              .map(([k, a]) => (
+                <div key={k}>
+                  <dt>{k}</dt>
+                  <dd dir="auto">{a || "—"}</dd>
+                </div>
+              ))}
           </dl>
           {p.chipset.benchmark_url && (
             <a

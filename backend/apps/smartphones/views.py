@@ -249,7 +249,18 @@ class ComparePhones(APIView):
         ids = list(map(int, ids))
         if len(set(ids)) != len(ids) or min(ids) < 1:
             return Response({"detail": "Choose distinct positive IDs."}, status=400)
-        phones = catalog().in_bulk(ids)
+        from django.db.models import OuterRef, Subquery
+
+        primary = fresh_offers().filter(
+            variant__smartphone=OuterRef("pk"),
+            variant__ram_gb=OuterRef("ram_gb"),
+            variant__storage_gb=OuterRef("storage_gb"),
+        )
+        phones = (
+            catalog()
+            .annotate(primary_offer=Subquery(primary.values("price")[:1]))
+            .in_bulk(ids)
+        )
         if len(phones) != len(ids):
             return Response({"detail": "Phone not found."}, status=404)
         return Response(

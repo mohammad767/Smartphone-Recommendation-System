@@ -57,7 +57,13 @@ class CatalogImportTests(TestCase):
             self.assertEqual(Smartphone.objects.count(), len(rows))
         from .models import PhoneVariant
 
-        self.assertEqual(PhoneVariant.objects.count(), 503)
+        variants = json.loads(
+            SNAPSHOT.with_name("variants.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(len(variants), len(rows))
+        self.assertGreater(PhoneVariant.objects.count(), 503)
+        self.assertEqual(PhoneVariant.objects.count(), sum(map(len, variants.values())))
+        self.assertTrue(all(p.details.get("photos") for p in Smartphone.objects.all()))
         self.assertFalse(PriceHistory.objects.exists())
         self.assertFalse(
             Smartphone.objects.filter(chipset__antutu_score__isnull=False).exists()

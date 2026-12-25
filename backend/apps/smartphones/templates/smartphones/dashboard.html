@@ -8,11 +8,17 @@
 <article>مدل‌های دارای قیمت<em>{{ active }} <small>({{ percent }}٪)</small></em></article>
 <article>قیمت‌های معتبر<em>{{ offers }}</em></article>
 </div>
-<section class="panel scroll"><h2>وضعیت منابع</h2>
+<section class="panel scroll"><h2>وضعیت منابع</h2><p>منابع با پیشوند z_ پیشنهاد فروشگاه‌ها از طریق زومیت هستند. هر گوشی می‌تواند چند پیشنهاد داشته باشد.</p>
 <table><tr><th>منبع</th><th>قیمت معتبر</th><th>آخرین قیمت تأییدشده</th><th>آخرین اجرا</th></tr>
 {% for s in sources %}<tr><td>{{ s.name }}</td><td>{{ s.offers }}</td><td dir="ltr">{{ s.last|date:"Y-m-d H:i"|default:"—" }}</td><td>{{ s.run.status|default:"بدون گزارش" }}</td></tr>{% endfor %}</table></section>
 <section class="panel scroll"><h2>اجرای همگام‌سازی</h2><table><tr><th>منبع</th><th>شروع به وقت تهران</th><th>پایان</th><th>نتیجه</th></tr>
 {% for r in runs %}<tr><td>{{ r.source }}</td><td dir="ltr">{{ r.started_at|date:"Y-m-d H:i:s" }}</td><td dir="ltr">{{ r.finished_at|date:"Y-m-d H:i:s"|default:"—" }}</td><td>{% if r.status == "success" %}<span class="tag">موفق</span>{% elif r.status == "failed" %}ناموفق{% else %}در حال اجرا{% endif %}</td></tr>{% empty %}<tr><td colspan="4">هنوز اجرایی ثبت نشده است.</td></tr>{% endfor %}</table></section>
+<section class="panel scroll"><h2>علت نبود قیمت معتبر در تمام نسخه‌های مدل</h2>
+<table><tr><th>وضعیت</th><th>علت</th><th>مدل‌ها</th></tr>
+{% for r in reasons %}<tr><td>{{ r.status }}</td><td>{{ r.reason|default:"نامشخص" }}</td><td>{{ r.n }}</td></tr>{% endfor %}</table></section>
+<section class="panel scroll"><h2>آخرین قیمت‌های مشکوک کنار گذاشته‌شده</h2>
+<table><tr><th>گوشی</th><th>رم / حافظه</th><th>منبع</th><th>قیمت (تومان)</th><th>مبنای مقایسه</th><th>علت</th><th>زمان</th></tr>
+{% for r in rejected %}<tr><td>{{ r.variant.smartphone.name }}</td><td>{{ r.variant.ram_gb }} / {{ r.variant.storage_gb }}</td><td>{{ r.source }}</td><td>{{ r.price }}</td><td>{{ r.reference|default:"—" }}</td><td>{{ r.reason }}</td><td dir="ltr">{{ r.checked_at|date:"Y-m-d H:i" }}</td></tr>{% empty %}<tr><td colspan="7">موردی ثبت نشده است.</td></tr>{% endfor %}</table></section>
 <section class="panel scroll"><h2>نسخه‌های اصلی بدون تأیید قیمت</h2><p>ممکن است نسخه‌های دیگر همین مدل قیمت داشته باشند.</p>
 <table><tr><th>گوشی</th><th>منبع</th><th>وضعیت</th><th>آخرین بررسی</th></tr>
 {% for c in issues %}<tr><td><a href="{% url 'admin:smartphones_smartphone_change' c.smartphone_id %}">{{ c.smartphone.name }}</a></td><td>{{ c.source }}</td><td>{{ c.status }}</td><td dir="ltr">{{ c.checked_at|date:"Y-m-d H:i" }}</td></tr>{% empty %}<tr><td colspan="4">موردی ثبت نشده است.</td></tr>{% endfor %}</table></section></main></html>

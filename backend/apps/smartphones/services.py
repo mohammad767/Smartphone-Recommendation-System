@@ -5,6 +5,8 @@ from django.utils import timezone
 from requests import RequestException
 
 from .tracking import observe
+from .quality import accept, plausible
+from .merchants import SOURCES
 from . import digikala, zoomit
 from .models import PriceCheck, PriceHistory, Smartphone, VariantOffer
 
@@ -46,13 +48,30 @@ def locked_phone(phone):
 
 
 @transaction.atomic
-def record_check(phone, source, status, *, amount=None, url=None, variants=None):
+def record_check(
+    phone, source, status, *, amount=None, url=None, variants=None, reason=""
+):
     current = locked_phone(phone)
+    primary_key = (current.ram_gb, current.storage_gb)
+    sellers = getattr(variants, "sellers", {})
+    peers = {}
+    for (ram, storage, provider), (price, link, checked) in sellers.items():
+        peers.setdefault((ram, storage), []).append(price)
+    rejected = 0
+    received = 0
     if source == "zoomit":
-        VariantOffer.objects.filter(variant__smartphone=current, source=source).delete()
-        for (ram, storage), value in (variants or {}).items():
+        VariantOffer.objects.filter(
+            variant__smartphone=current, source__in=["zoomit", *SOURCES]
+        ).delete()
+        known = {}
+        for key, value in (variants or {}).items():
+            ram, storage = key
             variant, _ = current.variants.get_or_create(ram_gb=ram, storage_gb=storage)
-            if value and (ram, storage) != (current.ram_gb, current.storage_gb):
+            known[key] = variant
+            if value is not None and key != primary_key:
+                if not accept(variant, source, value, peers.get(key, ())):
+                    rejected += 1
+                    continue
                 observe(variant, source, value, url)
                 VariantOffer.objects.create(
                     variant=variant,
@@ -61,12 +80,34 @@ def record_check(phone, source, status, *, amount=None, url=None, variants=None)
                     price=value,
                     checked_at=timezone.now(),
                 )
-    result = status
+                received += 1
+        for (ram, storage, provider), (value, link, checked) in sellers.items():
+            key = (ram, storage)
+            variant = known[key]
+            if not accept(variant, provider, value, peers[key]):
+                rejected += 1
+                continue
+            observe(variant, provider, value, link)
+            VariantOffer.objects.create(
+                variant=variant,
+                source=provider,
+                source_url=link,
+                price=value,
+                checked_at=checked,
+            )
+            received += 1
+
     price = None
     if status == PriceCheck.Status.AVAILABLE:
         primary = current.variants.get(
             ram_gb=current.ram_gb, storage_gb=current.storage_gb
         )
+        if not accept(primary, source, amount, peers.get(primary_key, ())):
+            status = PriceCheck.Status.UNMATCHED
+            reason = "outlier"
+            rejected += 1
+    result = status
+    if status == PriceCheck.Status.AVAILABLE:
         observe(primary, source, amount, url)
         price = current.price_history.order_by("-created_at", "-pk").first()
         if price and price.price == amount and price.source_url == url:
@@ -76,6 +117,11 @@ def record_check(phone, source, status, *, amount=None, url=None, variants=None)
                 smartphone=current, price=amount, source_url=url
             )
             result = "saved"
+    elif status == PriceCheck.Status.UNMATCHED:
+        if rejected and not received:
+            reason = "outlier"
+        reason = reason or getattr(variants, "reason", "no_match")
+        result = reason
     PriceCheck.objects.update_or_create(
         smartphone=current,
         defaults={
@@ -83,55 +129,62 @@ def record_check(phone, source, status, *, amount=None, url=None, variants=None)
             "status": status,
             "checked_at": timezone.now(),
             "verified_price": price,
+            "reason": reason,
         },
     )
-    return result
+    return f"{result}, {received} additional offers, {rejected} rejected"
 
 
-def check_price(phone, source, *, apply):
-    variants = {}
+def check_price(phone, source, *, apply, html=None):
+    """Reuse the product page during discovery. Never request it a second time."""
     try:
         if source == "zoomit":
-            amount = zoomit.quote(phone)
+            quote = (
+                zoomit.quote(phone)
+                if html is None
+                else zoomit.parse_variants(phone, html)
+            )
             url = zoomit.url(phone)
-            if isinstance(amount, dict):
-                variants = amount
-                amount = variants.get((phone.ram_gb, phone.storage_gb))
-                if not amount:
-                    if apply:
-                        record_check(
-                            phone,
-                            source,
-                            PriceCheck.Status.UNMATCHED,
-                            variants=variants,
-                            url=url,
-                        )
-                    return f"primary unmatched, {sum(map(bool,variants.values()))} priced variants"
         else:
-            amount = digikala.quote(phone)
+            quote = digikala.quote(phone)
             url = f"https://www.digikala.com/product/dkp-{phone.digikala_id}/"
     except zoomit.Unavailable as exc:
+        missing = isinstance(exc, zoomit.OutOfStock)
         status = (
-            PriceCheck.Status.OUT_OF_STOCK
-            if isinstance(exc, zoomit.OutOfStock)
-            else PriceCheck.Status.UNMATCHED
+            PriceCheck.Status.OUT_OF_STOCK if missing else PriceCheck.Status.UNMATCHED
         )
         if apply:
-            record_check(phone, source, status)
+            record_check(
+                phone,
+                source,
+                status,
+                reason="out_of_stock" if missing else "unconfirmed_stock",
+            )
         return f"skipped ({exc})"
     except (RequestException, ValueError):
         if apply:
-            record_check(phone, source, PriceCheck.Status.ERROR)
+            record_check(phone, source, PriceCheck.Status.ERROR, reason="lookup_failed")
         raise
 
-    result = "preview"
+    variants = quote if isinstance(quote, dict) else {}
+    amount = (
+        quote.get((phone.ram_gb, phone.storage_gb))
+        if isinstance(quote, dict)
+        else quote
+    )
+    status = (
+        PriceCheck.Status.AVAILABLE
+        if amount is not None
+        else PriceCheck.Status.UNMATCHED
+    )
+    result = f"preview, {len(getattr(variants,'sellers',{}))} merchant offers"
+    if amount is not None and not plausible(amount):
+        result += "; outside_bounds"
+    if amount is None:
+        result += f"; {getattr(variants,'reason','no_match')}"
     if apply:
         result = record_check(
-            phone,
-            source,
-            PriceCheck.Status.AVAILABLE,
-            amount=amount,
-            url=url,
-            variants=variants,
+            phone, source, status, amount=amount, url=url, variants=variants
         )
-    return f"{amount} toman ({result}), {sum(map(bool, variants.values())) or 1} priced variants"
+    description = f"{amount} toman" if amount is not None else "primary unmatched"
+    return f"{description} ({result})"

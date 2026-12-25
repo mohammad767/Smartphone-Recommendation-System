@@ -1,6 +1,7 @@
-"""Public first-page offers only. Reject partial model matches and unknown variants."""
+"""Bounded public listing pages. Reject partial model matches and unknown variants."""
 
 import re
+from time import sleep
 from urllib.parse import urljoin
 
 import requests
@@ -11,13 +12,23 @@ from django.utils import timezone
 from .models import PhoneVariant, VariantOffer
 from .zoomit import slug
 from .tracking import observe
+from .quality import accept
 from .public_cache import changed
 
 URLS = {
     "torob": "https://torob.com/browse/94/گوشی-موبایل-mobile/",
     "technolife": "https://www.technolife.com/category/mobile/mobile-phone",
 }
-BRANDS = {"سامسونگ": "Samsung Galaxy", "شیائومی": "Xiaomi", "پوکو": "Xiaomi Poco"}
+BRANDS = {
+    "سامسونگ": "Samsung Galaxy",
+    "شیائومی": "Xiaomi",
+    "پوکو": "Xiaomi Poco",
+    "آنر": "Honor",
+    "موتورولا": "Motorola",
+    "ریلمی": "Realme",
+    "ناتینگ": "Nothing",
+    "گوگل": "Google",
+}
 PRICE = r"([1-9][0-9]{0,2}(?:[,٫٬][0-9]{3}){2,3}) تومان"
 
 
@@ -66,13 +77,24 @@ def parse_listing(source, html):
         yield key, (int(re.sub(r"\D", "", amount)), urljoin(URLS[source], path))
 
 
-def sync_listing(source, phones, apply):
-    response = requests.get(URLS[source], timeout=(5, 20), allow_redirects=False)
+def fetch_page(source, page):
+    url = URLS[source] + (f"?page={page}" if page > 1 else "")
+
+    response = requests.get(url, timeout=(5, 20), allow_redirects=False)
     if response.status_code != 200:
         raise ValueError(f"{source} HTTP {response.status_code}")
     rows = list(parse_listing(source, response.content.decode("utf-8")))
     if not rows:
         raise ValueError(f"No recognizable {source} offers")
+    return rows
+
+
+def sync_listing(source, phones, apply, pages=1):
+    rows = []
+    for page in range(1, pages + 1):
+        if page > 1:
+            sleep(1)
+        rows.extend(fetch_page(source, page))
     with transaction.atomic():
         variants = PhoneVariant.objects.filter(smartphone__in=phones).select_related(
             "smartphone__brand"
@@ -81,7 +103,11 @@ def sync_listing(source, phones, apply):
             variants = variants.select_for_update()
         known = {}
         for v in variants:
-            key = (slug(v.smartphone.name), v.ram_gb, v.storage_gb)
+            name = slug(v.smartphone.name)
+            brand = slug(v.smartphone.brand.name)
+            if not name.startswith(brand + "-"):
+                name = brand + "-" + name
+            key = (name, v.ram_gb, v.storage_gb)
             known[key] = None if key in known else v
         best = {}
         for key, pair in rows:
@@ -91,6 +117,7 @@ def sync_listing(source, phones, apply):
             VariantOffer.objects.filter(
                 source=source, variant__smartphone__in=phones
             ).delete()
+            best = {k: v for k, v in best.items() if accept(known[k], source, v[0])}
             for key, (amount, url) in best.items():
                 observe(known[key], source, amount, url)
             VariantOffer.objects.bulk_create(
