@@ -117,5 +117,11 @@ test("gateway limits routes, methods and session changes", async ({
   expect((await request.delete("/gateway/api/smartphones/1")).status()).toBe(
     405,
   );
-  expect((await request.delete("/gateway/auth/session")).status()).toBe(403);
+  expect(
+    (
+      await request.delete("/gateway/auth/session", {
+        headers: { "Content-Type": "application/json" },
+      })
+    ).status(),
+  ).toBe(403);
 });
