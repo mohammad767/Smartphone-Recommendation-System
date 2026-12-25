@@ -138,4 +138,13 @@ data/*.xlsx
 
 .DS_Store
 Thumbs.db
-/openapi.yml
+/backend/openapi.yml
+
+frontend/node_modules/
+frontend/.next/
+frontend/*.tsbuildinfo
+frontend/playwright-report/
+frontend/test-results/
+!frontend/lib/
+frontend/next-env.d.ts
+frontend/AGENTS.md

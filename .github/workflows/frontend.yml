@@ -1,0 +1,64 @@
+name: Frontend and browser checks
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, 'frontend/**', 'backend/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: phones_ci
+          POSTGRES_PASSWORD: ci_only
+          POSTGRES_DB: phones_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U phones_ci -d phones_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: '5432'
+      DB_NAME: phones_ci
+      DB_USER: phones_ci
+      DB_PASSWORD: ci_only
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements-*.txt
+      - name: Check types and build standalone server
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run check
+          npm run build
+          npx playwright install --with-deps chromium --only-shell
+      - name: Test the frontend against Django and PostgreSQL
+        working-directory: backend
+        run: |
+          python -m pip install -r requirements-dev.txt
+          python -m pytest -q ci/browser.py

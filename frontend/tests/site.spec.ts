@@ -1,0 +1,121 @@
+import { test, expect, Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+const button = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true });
+async function fits(page: Page) {
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+}
+test.beforeEach(async ({ page }) => {
+  await page.route("https://api2.zoomit.ir/**", (route) => route.abort());
+  page.on("pageerror", (error) => {
+    throw error;
+  });
+});
+test("market, version and price history", async ({ page }) => {
+  await page.goto("/market");
+  await page.getByPlaceholder("مدل یا تراشه").fill("iPhone");
+  await button(page, "اعمال فیلترها").click();
+  await expect(page).toHaveURL(/q=iPhone/);
+  await page.locator(".product-link").first().click();
+  await expect(page.locator("h1")).toHaveText("iPhone 17 Pro");
+  await expect(page.getByText("تصویر نمایشی", { exact: true })).toBeVisible();
+  await expect(page.locator(".chart svg").first()).toBeVisible();
+  await expect(page.locator(".detail .offer")).toContainText("۱۰۰٬۰۰۰٬۰۰۰");
+  await page.locator(".variants [aria-pressed=false]").first().click();
+  await expect(page).toHaveURL(/storage=1024/);
+  await expect(page.locator(".detail .offer")).toContainText("۱۳۰٬۰۰۰٬۰۰۰");
+  await page.reload();
+  await expect(page.locator(".detail .offer")).toContainText("۱۳۰٬۰۰۰٬۰۰۰");
+});
+test("mobile recommendation, theme and persisted comparison", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/");
+  await expect(page.locator(".product").first()).toBeVisible();
+  await fits(page);
+  await button(page, "تغییر پوسته").click();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await page.getByText("شروع پیشنهاد هوشمند").click();
+  await button(page, "مرحله بعد").click();
+  await button(page, "عکاسی").click();
+  await button(page, "مرحله بعد").click();
+  await button(page, "نمایش پیشنهادها").click();
+  await expect(page.locator(".product h3").first()).toHaveText("iPhone 17 Pro");
+  await fits(page);
+  await page.locator(".product [aria-label=مقایسه]").first().click();
+  await page.locator(".compare-bar a").click();
+  const select = page.getByLabel("افزودن گوشی");
+  await expect(select.locator("option")).toHaveCount(5);
+  await select.selectOption({ index: 1 });
+  await expect(page.locator("thead th")).toHaveCount(3);
+  await page.reload();
+  await expect(page.locator("thead th")).toHaveCount(3);
+  await expect(page.locator(".comparison")).toContainText("۱۰۰٬۰۰۰٬۰۰۰");
+  await page.getByLabel("فقط تفاوت‌ها").check();
+  await fits(page);
+});
+test("OTP session, profile, preferences, favorite, alert and logout", async ({
+  page,
+}) => {
+  test.skip(
+    !process.env.TEST_INBOX,
+    "Requires isolated Django live_server fixture",
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/login");
+  await page.getByLabel("شماره موبایل").fill("۰۹۱۲۲۱۱۱۱۱۱");
+  await button(page, "دریافت کد ورود").click();
+  const otp = page.getByPlaceholder("______");
+  await expect(otp).toBeVisible();
+  await otp.fill(readFileSync(process.env.TEST_INBOX!, "utf8"));
+  await button(page, "تأیید و ورود").click();
+  await page.getByLabel("نام و نام خانوادگی").fill("کاربر آزمایشی");
+  await button(page, "ذخیره تغییرات").click();
+  await expect(page.getByText("تغییرات ذخیره شد")).toBeVisible();
+  await page.getByLabel("حداکثر قیمت (تومان)").fill("150000000");
+  await button(page, "ذخیره ترجیحات").click();
+  await expect(page.getByText("ترجیحات شما ذخیره شد")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("نام و نام خانوادگی")).toHaveValue(
+    "کاربر آزمایشی",
+  );
+  await expect(page.getByLabel("حداکثر قیمت (تومان)")).toHaveValue("150000000");
+  await fits(page);
+  await page.goto("/market");
+  await page.locator(".product-link").first().click();
+  const heart = page.locator(".detail .fav");
+  await heart.click();
+  await expect(heart).toHaveAttribute("aria-pressed", "true");
+  await page.getByPlaceholder("قیمت دلخواه").fill("95000000");
+  await button(page, "ثبت هشدار").click();
+  await expect(button(page, "ویرایش هدف")).toBeVisible();
+  await fits(page);
+  await page.goto("/alerts");
+  await expect(page.locator("article")).toContainText("۹۵٬۰۰۰٬۰۰۰");
+  await button(page, "حذف").click();
+  await expect(page.locator("article")).toHaveCount(0);
+  await page.goto("/favorites");
+  await expect(page.locator(".product h3")).toHaveText("iPhone 17 Pro");
+  await page.locator(".fav").click();
+  await expect(page.locator(".product")).toHaveCount(0);
+  await page.goto("/account");
+  await button(page, "خروج از حساب").click();
+  await expect(page).toHaveURL("/");
+  await page.goto("/account");
+  await expect(page.locator(".empty")).toBeVisible();
+});
+
+test("gateway limits routes, methods and session changes", async ({
+  request,
+}) => {
+  expect((await request.get("/gateway/admin")).status()).toBe(404);
+  expect((await request.delete("/gateway/api/smartphones/1")).status()).toBe(
+    405,
+  );
+  expect((await request.delete("/gateway/auth/session")).status()).toBe(403);
+});

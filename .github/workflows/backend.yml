@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, 'backend/**']
+    branches: [main, 'backend/**', 'frontend/**']
   workflow_dispatch:
 
 permissions:
@@ -54,18 +54,18 @@ jobs:
         with:
           python-version: '3.12'
           cache: pip
-          cache-dependency-path: requirements-*.txt
+          cache-dependency-path: backend/requirements-*.txt
       - name: Install dependencies
         run: |
-          python -m pip install -r requirements-dev.txt
+          python -m pip install -r backend/requirements-dev.txt
           python -m pip check
           echo "DJANGO_SECRET_KEY=$(python -c 'import secrets; print(secrets.token_urlsafe(64))')" >> "$GITHUB_ENV"
       - name: Validate migrations, API schema and tests
-        run: bash ci/check.sh
+        run: cd backend && bash ci/check.sh
       - name: Build and verify the release image
         run: |
-          docker build --target release -f docker/Dockerfile -t "phones:$GITHUB_SHA" .
-          bash ci/smoke.sh "phones:$GITHUB_SHA"
+          docker build --target release -f backend/docker/Dockerfile -t "phones:$GITHUB_SHA" backend
+          bash backend/ci/smoke.sh "phones:$GITHUB_SHA"
       - name: Package the tested image
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: |
@@ -78,7 +78,7 @@ jobs:
           path: |
             phones.tar.gz
             phones.tar.gz.sha256
-            openapi.yml
+            backend/openapi.yml
           compression-level: 0
           retention-days: 14
           if-no-files-found: error
