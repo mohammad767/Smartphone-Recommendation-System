@@ -5,7 +5,7 @@ from django.shortcuts import render
 from django.utils import timezone
 from .models import Smartphone, PhoneVariant, PriceCheck, PriceHistory, SyncRun
 from .merchants import SOURCES
-from .models import PriceRejection
+from .models import DiscoveryRun, PriceRejection
 from .catalog import verified_catalog, fresh_offers
 
 
@@ -53,6 +53,7 @@ def dashboard(request):
             "offers": sum(x["offers"] for x in sources.values()),
             "sources": sources.values(),
             "runs": runs[:12],
+            "discoveries": DiscoveryRun.objects.order_by("-started_at")[:7],
             "rejected": PriceRejection.objects.select_related(
                 "variant__smartphone"
             ).order_by("-checked_at")[:30],

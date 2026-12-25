@@ -12,10 +12,9 @@ from .models import PriceCheck, PriceHistory, Smartphone, VariantOffer
 
 
 @contextmanager
-def sync_lock():
+def sync_lock(lock_id=0x5052494345):
     """Serialize manual and scheduled writes without holding a transaction over HTTP."""
     # PostgreSQL releases this session lock even if the worker disconnects.
-    lock_id = 0x5052494345
     with connection.cursor() as cursor:
         cursor.execute("SELECT pg_try_advisory_lock(%s)", [lock_id])
         acquired = cursor.fetchone()[0]

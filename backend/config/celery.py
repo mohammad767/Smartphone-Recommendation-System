@@ -10,27 +10,28 @@ app = Celery("config")
 app.config_from_object("django.conf:settings", namespace="CELERY")
 app.autodiscover_tasks()
 
-PRICE_TASK = "apps.smartphones.tasks.refresh_market"
-app.conf.beat_schedule = {
-    "refresh-prices": {
-        "task": PRICE_TASK,
+
+def market_schedule():
+    tasks = {}
+    if os.getenv("AUTO_IMPORT_PHONES") == "1":
+        tasks["discover-phones"] = {
+            "task": "apps.smartphones.tasks.discover_phones",
+            "schedule": timedelta(days=1),
+            "options": {"expires": 3600},
+        }
+    tasks["refresh-prices"] = {
+        "task": "apps.smartphones.tasks.refresh_market",
         "schedule": timedelta(hours=6),
         "options": {"expires": 900},
     }
-}
+    return tasks
+
+
+app.conf.beat_schedule = market_schedule()
 
 
 @beat_init.connect
 def initial_sync(sender, **kwargs):
-    # A new database should not have to wait six hours for its first check.
-    if os.getenv("AUTO_IMPORT_PHONES") == "1":
-        sender.app.send_task("apps.smartphones.tasks.discover_phones", expires=3600)
-    sender.app.send_task(PRICE_TASK, expires=900)
-
-
-if os.getenv("AUTO_IMPORT_PHONES") == "1":
-    app.conf.beat_schedule["discover-phones"] = {
-        "task": "apps.smartphones.tasks.discover_phones",
-        "schedule": timedelta(days=1),
-        "options": {"expires": 3600},
-    }
+    # Queue discovery first so a new installation has phones to price.
+    for entry in market_schedule().values():
+        sender.app.send_task(entry["task"], **entry["options"])

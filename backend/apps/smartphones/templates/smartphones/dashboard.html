@@ -8,6 +8,19 @@
 <article>مدل‌های دارای قیمت<em>{{ active }} <small>({{ percent }}٪)</small></em></article>
 <article>قیمت‌های معتبر<em>{{ offers }}</em></article>
 </div>
+<section class="panel scroll">
+<h2>کشف گوشی‌های جدید از زومیت</h2>
+<p>فقط مدل‌هایی که در کاتالوگ نبودند بررسی می‌شوند. تعداد قیمت‌های معتبر مربوط به زمان افزودن گوشی است.</p>
+<table><tr><th>شروع به وقت تهران</th><th>نتیجه</th><th>بررسی‌شده</th><th>افزوده‌شده</th><th>دارای قیمت معتبر</th><th>مدل‌های جدید</th></tr>
+{% for d in discoveries %}<tr>
+<td dir="ltr">{{ d.started_at|date:"Y-m-d H:i:s" }}</td>
+<td>{% if d.status == "success" %}<span class="tag">موفق</span>{% elif d.status == "failed" %}ناموفق{% else %}در حال اجرا{% endif %}</td>
+{% if d.finished_at %}
+<td>{{ d.examined }}</td><td>{{ d.added_names|length }}</td><td>{{ d.priced }}</td>
+<td dir="ltr">{{ d.added_names|join:", "|default:"—" }}</td>
+{% else %}<td colspan="4">در انتظار پایان بررسی</td>{% endif %}
+</tr>{% empty %}<tr><td colspan="6">هنوز جست‌وجویی انجام نشده است.</td></tr>{% endfor %}
+</table></section>
 <section class="panel scroll"><h2>وضعیت منابع</h2><p>منابع با پیشوند z_ پیشنهاد فروشگاه‌ها از طریق زومیت هستند. هر گوشی می‌تواند چند پیشنهاد داشته باشد.</p>
 <table><tr><th>منبع</th><th>قیمت معتبر</th><th>آخرین قیمت تأییدشده</th><th>آخرین اجرا</th></tr>
 {% for s in sources %}<tr><td>{{ s.name }}</td><td>{{ s.offers }}</td><td dir="ltr">{{ s.last|date:"Y-m-d H:i"|default:"—" }}</td><td>{{ s.run.status|default:"بدون گزارش" }}</td></tr>{% endfor %}</table></section>

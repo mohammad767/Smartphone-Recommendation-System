@@ -2,6 +2,7 @@ import logging
 from celery import shared_task
 from django.core.management.base import CommandError
 from django.core.management import call_command
+from .management.commands.import_smartphones import TemporaryImportError
 
 
 @shared_task(ignore_result=True)
@@ -20,6 +21,10 @@ def refresh_market():
             logging.getLogger(__name__).warning("Torob unavailable: %s", exc)
 
 
-@shared_task(ignore_result=True)
+@shared_task(
+    ignore_result=True,
+    autoretry_for=(TemporaryImportError,),
+    retry_kwargs={"max_retries": 2, "countdown": 300},
+)
 def discover_phones():
-    call_command("import_smartphones", live=True, pages=1, apply=True)
+    call_command("import_smartphones", live=True, include_newest=True, apply=True)

@@ -390,6 +390,17 @@ class SyncRun(models.Model):
     status = models.CharField(max_length=16, default="running")
 
 
+class DiscoveryRun(models.Model):
+    """Keep live catalog imports separate from per-provider price checks."""
+
+    started_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True)
+    status = models.CharField(max_length=16, default="running")
+    examined = models.PositiveIntegerField(default=0)
+    added_names = models.JSONField(default=list, blank=True)
+    priced = models.PositiveIntegerField(default=0)
+
+
 class PriceRejection(models.Model):
     """Most recent suspected outlier per variant and provider, for staff review."""
 

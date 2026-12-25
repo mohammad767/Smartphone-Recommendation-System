@@ -1,4 +1,3 @@
-from apps.smartphones.benchmarks import BENCHMARKS
 import json
 import re
 from pathlib import Path
@@ -9,34 +8,68 @@ from bs4 import BeautifulSoup
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 
-from apps.smartphones.models import Brand, Chipset, Smartphone, PhoneVariant
+from config.observability import event
+from apps.smartphones.benchmarks import BENCHMARKS
+from apps.smartphones.catalog import verified_catalog
+from apps.smartphones.models import (
+    Brand,
+    Chipset,
+    DiscoveryRun,
+    Smartphone,
+    PhoneVariant,
+)
 from apps.smartphones.specs import BASE, extract
 from apps.smartphones.zoomit import product_slug
-from apps.smartphones.services import check_price
+from apps.smartphones.services import check_price, sync_lock
 from apps.smartphones.public_cache import changed
 
 SNAPSHOT = Path(__file__).resolve().parents[2] / "data" / "phones.json"
+IMPORT_LOCK = 0x494D504F5254
+
+
+class TemporaryImportError(CommandError):
+    """The scheduled task can safely retry after a transient source failure."""
 
 
 def fetch(path):
-    response = requests.get(BASE + path, timeout=(5, 20), allow_redirects=False)
+    try:
+        response = requests.get(BASE + path, timeout=(5, 20), allow_redirects=False)
+    except (requests.Timeout, requests.ConnectionError) as exc:
+        raise TemporaryImportError(f"Zoomit unavailable on {path}") from exc
+    if response.status_code == 429 or 500 <= response.status_code < 600:
+        raise TemporaryImportError(f"Zoomit HTTP {response.status_code} on {path}")
     if response.status_code != 200:
         raise CommandError(f"Zoomit HTTP {response.status_code} on {path}")
     return response.content.decode("utf-8")
 
 
-def discover(html):
-    for script in BeautifulSoup(html, "html.parser").select(
-        'script[type="application/ld+json"]'
-    ):
-        body = json.loads(script.text)
+def discover(html, include_newest=False):
+    page = BeautifulSoup(html, "html.parser")
+    if include_newest:
+        # The newest-products rail can update before the paginated results.
+        for link in page.select('[aria-label="جدیدترین محصولات"] a[href]'):
+            match = re.fullmatch(r"/product/([a-z0-9-]{1,200})/", link["href"])
+            if match:
+                yield match[1]
+    for script in page.select('script[type="application/ld+json"]'):
+        try:
+            body = json.loads(script.text)
+        except json.JSONDecodeError:
+            continue
         if not isinstance(body, dict):
             continue
-        for group in body.get("@graph", [body]):
+        graph = body.get("@graph", [body])
+        if not isinstance(graph, list):
+            continue
+        for group in graph:
             if not isinstance(group, dict) or group.get("@type") != "ItemList":
                 continue
-            for item in group.get("itemListElement") or []:
+            items = group.get("itemListElement")
+            if not isinstance(items, list):
+                continue
+            for item in items:
                 if not isinstance(item, dict) or not isinstance(item.get("url"), str):
                     continue
                 match = re.fullmatch(
@@ -74,19 +107,32 @@ class Command(BaseCommand):
         parser.add_argument("--apply", action="store_true")
         parser.add_argument("--live", action="store_true")
         parser.add_argument("--pages", type=int, default=1)
+        parser.add_argument(
+            "--include-newest",
+            action="store_true",
+            help="Also scan Zoomit's newest mobile list and latest product links.",
+        )
 
-    def live(self, pages, known):
+    def live(self, pages, known, include_newest, run):
         seen = set()
-        for page in range(1, pages + 1):
-            slugs = list(
-                discover(fetch("list/mobile/" + (f"?page={page}" if page > 1 else "")))
-            )
+        paths = ["list/mobile/"] + [
+            f"list/mobile/?page={n}" for n in range(2, pages + 1)
+        ]
+        if include_newest:
+            paths.insert(0, "list/mobile/?sort=Newest")
+        for index, path in enumerate(paths):
+            if index:
+                sleep(1)
+            html = fetch(path)
+            slugs = list(discover(html, include_newest))
             if not slugs:
-                raise CommandError("No Zoomit products found")
+                raise CommandError(f"No Zoomit products found on {path}")
             for slug in slugs:
                 if slug in known or slug in seen:
                     continue
                 seen.add(slug)
+                if run:
+                    run.examined += 1
                 sleep(1)
                 try:
                     html = fetch(slug + "/")
@@ -97,12 +143,39 @@ class Command(BaseCommand):
                     self.stderr.write(str(exc))
                 except ValueError as exc:
                     self.stderr.write(f"{slug}: {exc}")
-            if page < pages:
-                sleep(1)
 
     def handle(self, *args, **opts):
         if not 1 <= opts["pages"] <= 10:
             raise CommandError("Choose 1 to 10 pages.")
+        if opts["include_newest"] and not opts["live"]:
+            raise CommandError("--include-newest requires --live.")
+        if not opts["apply"]:
+            return self.import_rows(opts)
+        with sync_lock(IMPORT_LOCK) as acquired:
+            if not acquired:
+                raise CommandError("Another catalog import is running.")
+            if not opts["live"]:
+                return self.import_rows(opts)
+            run = DiscoveryRun.objects.create()
+            try:
+                self.import_rows(opts, run)
+                run.status = "success"
+            except Exception:
+                run.status = "failed"
+                raise
+            finally:
+                run.finished_at = timezone.now()
+                run.save()
+                event(
+                    "catalog_discovery",
+                    run_id=run.pk,
+                    status=run.status,
+                    examined=run.examined,
+                    added=len(run.added_names),
+                    priced=run.priced,
+                )
+
+    def import_rows(self, opts, run=None):
         known = set()
         names = set()
         extras = json.loads(
@@ -122,7 +195,7 @@ class Command(BaseCommand):
             except ValueError:
                 continue
         rows = (
-            self.live(opts["pages"], known)
+            self.live(opts["pages"], known, opts["include_newest"], run)
             if opts["live"]
             else (
                 (row, None) for row in json.loads(SNAPSHOT.read_text(encoding="utf-8"))
@@ -137,11 +210,20 @@ class Command(BaseCommand):
                 if opts["apply"]:
                     if html is None:
                         row["details"] = extras.get(slug, {})
-                    phone = insert(row)
+                    try:
+                        phone = insert(row)
+                    except ValidationError as exc:
+                        if not run:
+                            raise
+                        self.stderr.write(f"{slug}: {exc}")
+                        continue
                     if html is not None:
+                        run.added_names.append(phone.name)
                         try:
                             result = check_price(phone, "zoomit", apply=True, html=html)
                             self.stdout.write(f"{slug}: {result}")
+                            if verified_catalog().filter(pk=phone.pk).exists():
+                                run.priced += 1
                         except ValueError as exc:
                             self.stderr.write(f"{slug}: {exc}")
                 known.add(slug)

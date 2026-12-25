@@ -8,6 +8,7 @@ from django.utils import timezone
 
 from .merchants import extract_offers
 from .models import (
+    DiscoveryRun,
     PriceAlert,
     PricePoint,
     PriceNotification,
@@ -16,6 +17,7 @@ from .models import (
     Smartphone,
 )
 from .services import check_price
+from .tasks import discover_phones
 from .test_import import markup, sample
 from .zoomit import Quotes
 from apps.accounts.models import User
@@ -84,6 +86,42 @@ def product():
 
 
 class MerchantTests(TestCase):
+    @patch("apps.smartphones.management.commands.import_smartphones.sleep")
+    @patch("apps.smartphones.management.commands.import_smartphones.fetch")
+    def test_scheduled_rail_import_visible_in_api_and_staff_report(self, fetch, sleep):
+        shelf = (
+            '<div aria-label="جدیدترین محصولات"><a href="/product/demo-x/">X</a></div>'
+        )
+        popular = markup(
+            {
+                "@type": "ItemList",
+                "itemListElement": [{"url": "https://www.zoomit.ir/product/demo-x/"}],
+            }
+        )
+        fetch.side_effect = [shelf, product(), popular, shelf, popular]
+        for _ in range(2):
+            discover_phones.apply(throw=True)
+        first, repeat = DiscoveryRun.objects.order_by("pk")
+        self.assertEqual(
+            (first.status, first.examined, first.added_names, first.priced),
+            ("success", 1, ["Demo X"], 1),
+        )
+        self.assertEqual(
+            (repeat.examined, repeat.added_names, repeat.priced), (0, [], 0)
+        )
+        phone = Smartphone.objects.get()
+        self.assertEqual(phone.variants.count(), 2)
+        self.assertEqual(PricePoint.objects.count(), 1)
+        (item,) = self.client.get("/api/smartphones/?available_only=1").json()["data"]
+        self.assertEqual(item["latest_price"], 65000000)
+        self.assertEqual(item["id"], phone.pk)
+        self.assertEqual(item["image_url"], phone.details["photos"][0])
+        staff = User.objects.create_user("09111111111", is_staff=True)
+        self.client.force_login(staff)
+        report = self.client.get("/admin/market/")
+        self.assertContains(report, "کشف گوشی‌های جدید")
+        self.assertContains(report, "Demo X")
+
     def test_exact_ram_and_storage(self):
         opts = {128: {6, 8}}
         rows = [offer(), offer(66_000_000)]
