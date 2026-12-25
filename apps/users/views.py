@@ -25,7 +25,9 @@ class UserPreferenceAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        preference = get_object_or_404(UserPreference, user=request.user)
+        preference = get_object_or_404(
+            UserPreference.objects.select_related("preferred_brand"), user=request.user
+        )
         serializer = UserPreferenceReadSerializer(preference)
         return Response({"data": serializer.data}, status=status.HTTP_200_OK)
 
@@ -47,7 +49,9 @@ class UserPreferenceAPIView(APIView):
         )
 
     def patch(self, request):
-        preference = get_object_or_404(UserPreference, user=request.user)
+        preference = get_object_or_404(
+            UserPreference.objects.select_related("preferred_brand"), user=request.user
+        )
         serializer = UserPreferenceWriteSerializer(
             preference, data=request.data, partial=True
         )

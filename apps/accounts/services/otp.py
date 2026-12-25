@@ -18,6 +18,8 @@ class DeliveryUnavailable(APIException):
 @transaction.atomic
 def create_otp_session(user):
     user = User.objects.select_for_update().get(pk=user.pk)
+    if not user.is_active:
+        raise DeliveryUnavailable()
     recent = timezone.now() - timedelta(minutes=OTPSession.COOLDOWN_MINUTES)
     if (
         user.otp_sessions.filter(created_at__gte=recent).count()

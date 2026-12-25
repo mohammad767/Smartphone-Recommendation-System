@@ -65,6 +65,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "config.observability.RequestLog",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -153,6 +154,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 SPECTACULAR_SETTINGS = {"TITLE":"Smartphone Recommendation API","VERSION":"1.0","SERVE_INCLUDE_SCHEMA":False}
 
 REST_FRAMEWORK = {
+    "NUM_PROXIES": 0,
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 
     "DEFAULT_FILTER_BACKENDS": [
@@ -216,3 +218,21 @@ CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 
 # Isolate public catalog JSON from Celery and authentication state.
 CATALOG_REDIS_URL = os.getenv("CATALOG_REDIS_URL", "")
+
+# OTP and refresh throttles use a shared, private cache in production.
+AUTH_REDIS_URL = os.getenv("AUTH_REDIS_URL", "")
+if AUTH_REDIS_URL:
+    CACHES = {"default": {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": AUTH_REDIS_URL,
+        "KEY_PREFIX": "phone_auth",
+        "OPTIONS": {"socket_timeout": 1, "socket_connect_timeout": 1},
+    }}
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "loggers": {"phones": {"handlers": ["console"], "level": "INFO", "propagate": False}},
+}
+STATIC_ROOT = BASE_DIR / "staticfiles"

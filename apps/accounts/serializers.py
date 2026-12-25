@@ -2,7 +2,6 @@ from rest_framework import serializers
 from django.contrib.auth import get_user_model
 
 from .models import (
-    OTPSession,
     PHONE_VALIDATOR,
 )
 
@@ -52,19 +51,6 @@ class VerifyOTPSerializer(serializers.Serializer):
         max_length=6,
         min_length=6
     )
-
-
-    def validate_temp_token(self, value):
-
-        if not OTPSession.objects.filter(
-            temp_token=value
-        ).exists():
-
-            raise serializers.ValidationError(
-                "Invalid temp token."
-            )
-
-        return value
 
 
     def validate_otp(self, value):

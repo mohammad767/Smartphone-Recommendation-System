@@ -1,20 +1,28 @@
 from datetime import timedelta
 
-from django.db.models import Exists, F, OuterRef, Q, Subquery
+from django.db.models import Exists, OuterRef, Q, Subquery
+from django.db.models.functions import JSONObject
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 from .models import PriceCheck, PriceHistory, Smartphone, VariantOffer
 from apps.recommendation.scoring import performance_score
 
 
-def catalog():
-    """Use one query for the last recorded price and the independent lookup status."""
-    latest = PriceHistory.objects.filter(smartphone=OuterRef("pk")).order_by(
+def phone_details():
+    return Smartphone.objects.select_related("brand", "chipset", "price_check")
+
+
+def latest_history():
+    return PriceHistory.objects.filter(smartphone=OuterRef("pk")).order_by(
         "-created_at", "-pk"
     )
-    phones = Smartphone.objects.select_related(
-        "brand", "chipset", "price_check"
-    ).annotate(
+
+
+def catalog():
+    """Use one query for the last recorded price and the independent lookup status."""
+    latest = latest_history()
+    phones = phone_details().annotate(
         last_id=Subquery(latest.values("pk")[:1]),
         latest_price=Subquery(latest.values("price")[:1]),
         source_url=Subquery(latest.values("source_url")[:1]),
@@ -29,11 +37,10 @@ def fresh_offers():
     ).order_by("price", "-variant__ram_gb", "-variant__storage_gb", "source")
 
 
-def available_phones(
+def verified_catalog(
     min_price=None, max_price=None, *, base=None, min_ram=0, min_storage=0
 ):
-    """Select the cheapest verified configuration inside the requested budget."""
-
+    """Match the most recent primary verification or a fresh independent offer."""
     offers = fresh_offers().filter(
         variant__smartphone=OuterRef("pk"),
         variant__ram_gb__gte=min_ram,
@@ -44,44 +51,55 @@ def available_phones(
         storage_gb__gte=min_storage,
         price_check__status=PriceCheck.Status.AVAILABLE,
         price_check__checked_at__gte=timezone.now() - timedelta(hours=24),
-        price_check__verified_price_id=F("last_id"),
+        price_check__verified_price_id=Subquery(latest_history().values("pk")[:1]),
     )
     if min_price is not None:
         offers = offers.filter(price__gte=min_price)
-        primary &= Q(latest_price__gte=min_price)
+        primary &= Q(price_check__verified_price__price__gte=min_price)
     if max_price is not None:
         offers = offers.filter(price__lte=max_price)
-        primary &= Q(latest_price__lte=max_price)
-    fields = (
-        "price",
-        "source",
-        "source_url",
-        "checked_at",
-        "variant__ram_gb",
-        "variant__storage_gb",
-    )
-    query = (
-        (catalog() if base is None else base)
-        .annotate(
-            primary_ok=primary,
-            **{
-                "offer_" + field.split("__")[-1]: Subquery(offers.values(field)[:1])
-                for field in fields
-            }
+        primary &= Q(price_check__verified_price__price__lte=max_price)
+
+    # Fetch all fields from a single ordered row, keeping the price, URL and RAM together.
+    best = offers.annotate(
+        payload=JSONObject(
+            price="price",
+            source="source",
+            url="source_url",
+            checked="checked_at",
+            ram="variant__ram_gb",
+            storage="variant__storage_gb",
         )
-        .filter(Q(primary_ok=True) | Exists(offers))
+    ).values("payload")[:1]
+    phones = phone_details() if base is None else base
+    return (
+        phones.filter(primary | Exists(offers))
+        .select_related("price_check__verified_price")
+        .annotate(primary_ok=primary, best_offer=Subquery(best))
     )
-    for phone in query:
-        if not phone.primary_ok or (
-            phone.offer_price and phone.offer_price < phone.latest_price
-        ):
-            phone.ram_gb = phone.offer_ram_gb
-            phone.storage_gb = phone.offer_storage_gb
-            phone.latest_price = phone.offer_price
-            phone.source_url = phone.offer_source_url
-            phone.priced_at = phone.offer_checked_at
+
+
+def available_phones(
+    min_price=None, max_price=None, *, base=None, min_ram=0, min_storage=0
+):
+    """Select the cheapest verified configuration inside the requested budget."""
+    for phone in verified_catalog(
+        min_price, max_price, base=base, min_ram=min_ram, min_storage=min_storage
+    ):
+        offer = phone.best_offer
+        price = phone.price_check.verified_price if phone.primary_ok else None
+        if price and (not offer or price.price <= offer["price"]):
+            phone.latest_price = price.price
+            phone.source_url = price.source_url
+            phone.priced_at = price.created_at
+        else:
+            phone.ram_gb = offer["ram"]
+            phone.storage_gb = offer["storage"]
+            phone.latest_price = offer["price"]
+            phone.source_url = offer["url"]
+            phone.priced_at = parse_datetime(offer["checked"])
             phone.selected_check = PriceCheck(
-                source=phone.offer_source,
+                source=offer["source"],
                 status=PriceCheck.Status.AVAILABLE,
                 checked_at=phone.priced_at,
             )

@@ -12,7 +12,7 @@ from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from config.api_docs import wrapped
-from .catalog import catalog, available_phones
+from .catalog import catalog, available_phones, phone_details
 from .models import (
     Favorite,
     PhoneVariant,
@@ -89,7 +89,7 @@ class SimilarPhones(APIView):
         base = get_object_or_404(catalog(), pk=pk)
         if options["available_only"]:
             base.latest_price = None
-            base = next(available_phones(base=catalog().filter(pk=pk)), base)
+            base = next(available_phones(base=phone_details().filter(pk=pk)), base)
             candidates = available_phones(max_price=options.get("max_price"))
         else:
             candidates = catalog().filter(latest_price__gt=0)

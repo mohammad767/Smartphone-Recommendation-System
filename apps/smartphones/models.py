@@ -256,8 +256,10 @@ class PriceHistory(models.Model):
             models.Index(
                 fields=[
                     "smartphone",
-                    "-created_at"
-                ]
+                    "-created_at",
+                    "-id",
+                ],
+                name="phone_latest_history",
             ),
         ]
 

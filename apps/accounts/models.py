@@ -157,6 +157,7 @@ class OTPSession(models.Model):
         ]
 
         indexes = [
+            models.Index(fields=["user", "-created_at"], name="otp_recent_requests"),
             models.Index(
                 fields=[
                     "user",

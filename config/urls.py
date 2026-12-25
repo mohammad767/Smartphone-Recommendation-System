@@ -21,8 +21,11 @@ from django.urls import path, include
 
 from django.views.generic import TemplateView
 from apps.smartphones.dashboard import dashboard
+from .observability import live, ready
 
 urlpatterns = [
+    path("health/live/", live),
+    path("health/ready/", ready),
     path("market/", TemplateView.as_view(template_name="smartphones/market.html")),
     path("admin/market/", dashboard, name="market-dashboard"),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),

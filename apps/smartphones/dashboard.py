@@ -4,7 +4,7 @@ from django.db.models import Count, Max, OuterRef, Subquery
 from django.shortcuts import render
 from django.utils import timezone
 from .models import Smartphone, PhoneVariant, PriceCheck, PriceHistory, SyncRun
-from .catalog import available_phones, fresh_offers
+from .catalog import verified_catalog, fresh_offers
 
 
 @admin.site.admin_view
@@ -34,7 +34,7 @@ def dashboard(request):
                 item["offers"] += group["n"]
                 item["last"] = max(item["last"] or group["last"], group["last"])
     phones = Smartphone.objects.count()
-    active = sum(1 for _ in available_phones())
+    active = verified_catalog().count()
     return render(
         request,
         "smartphones/dashboard.html",

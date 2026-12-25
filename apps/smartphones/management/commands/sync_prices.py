@@ -1,4 +1,5 @@
 from time import sleep
+from config.observability import event
 from django.utils import timezone
 
 from django.core.management.base import BaseCommand, CommandError
@@ -37,6 +38,15 @@ class Command(BaseCommand):
                 finally:
                     run.finished_at = timezone.now()
                     run.save(update_fields=["finished_at", "status"])
+                    event(
+                        "price_sync",
+                        run_id=run.pk,
+                        source=run.source,
+                        status=run.status,
+                        seconds=round(
+                            (run.finished_at - run.started_at).total_seconds(), 2
+                        ),
+                    )
         else:
             self.run_checks(opts)
 
@@ -59,7 +69,11 @@ class Command(BaseCommand):
             try:
                 count = sync_listing(opts["source"], phones, opts["apply"])
             except (RequestException, ValueError) as exc:
-                raise CommandError(str(exc)) from exc
+                raise CommandError(
+                    type(exc).__name__
+                    if isinstance(exc, RequestException)
+                    else str(exc)
+                ) from None
             self.stdout.write(f"{count} matched offers")
             return
         failures = 0
@@ -79,7 +93,12 @@ class Command(BaseCommand):
                 self.stdout.write(f"{phone.pk} {phone.name}: {result}")
             except (RequestException, ValueError, Smartphone.DoesNotExist) as exc:
                 failures += 1
-                self.stderr.write(f"{phone.pk}: {exc}")
+                reason = (
+                    type(exc).__name__
+                    if isinstance(exc, RequestException)
+                    else str(exc)
+                )
+                self.stderr.write(f"{phone.pk}: {reason}")
                 if isinstance(exc, RequestException) or str(exc) in (
                     "HTTP 403",
                     "HTTP 429",

@@ -1,6 +1,6 @@
 from django.db.models import Q
 from rest_framework import serializers
-from .catalog import catalog, available_phones
+from .catalog import catalog, available_phones, phone_details
 
 
 class CatalogFilters(serializers.Serializer):
@@ -29,7 +29,7 @@ class CatalogFilters(serializers.Serializer):
 
 
 def search(filters):
-    base = catalog()
+    base = phone_details() if filters["available_only"] else catalog()
     for word in filters.get("q", "").split():
         base = base.filter(
             Q(name__icontains=word)
