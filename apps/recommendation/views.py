@@ -18,6 +18,7 @@ from .scoring import calculate_and_save_scores_bulk
 
 filters = [
     available,
+    OpenApiParameter("ranking", str, enum=["score", "value", "performance"]),
     OpenApiParameter("sourced_only", int),
     OpenApiParameter("page", int),
     OpenApiParameter("page_size", int),
@@ -67,6 +68,12 @@ class RecommendationAPIView(APIView):
     def paginate(self, request, recommendations):
         if request.query_params.get("sourced_only") == "1":
             recommendations = [item for item in recommendations if item["source_url"]]
+        ranking = request.query_params.get("ranking", "score")
+        if ranking not in ("score", "value", "performance"):
+            return Response({"detail": "Invalid ranking."}, status=400)
+        if ranking != "score":
+            field = "value_score" if ranking == "value" else "performance_per_million"
+            recommendations.sort(key=lambda item: item[field], reverse=True)
         paginator = RecommendationPagination()
         page = paginator.paginate_queryset(recommendations, request, view=self)
         serializer = RecommendationSerializer(page, many=True)

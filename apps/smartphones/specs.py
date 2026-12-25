@@ -3,10 +3,10 @@
 from datetime import date
 import json
 import re
-from collections import defaultdict
+
 
 from bs4 import BeautifulSoup, SoupStrainer
-from .zoomit import page_data, product_at
+from .zoomit import page_data, product_at, memory_options
 
 BASE = "https://www.zoomit.ir/product/"
 
@@ -32,11 +32,7 @@ def panel(text):
 
 
 def capacity(text):
-    variants = defaultdict(set)
-    for size, unit, ram in re.findall(
-        r"(\d+) (گیگابایت|ترابایت) / (\d+) گیگابایت رم", text
-    ):
-        variants[int(size) * (1024 if unit == "ترابایت" else 1)].add(int(ram))
+    variants = memory_options(text)
     if not variants:
         raise ValueError("No matching storage/RAM pair")
     # Prefer the smallest capacity with unambiguous RAM for price matching.

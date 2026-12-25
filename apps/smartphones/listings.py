@@ -1,0 +1,104 @@
+"""Public first-page offers only. Reject partial model matches and unknown variants."""
+
+import re
+from urllib.parse import urljoin
+
+import requests
+from bs4 import BeautifulSoup
+from django.db import transaction
+from django.utils import timezone
+
+from .models import PhoneVariant, VariantOffer
+from .zoomit import slug
+
+URLS = {
+    "torob": "https://torob.com/browse/94/گوشی-موبایل-mobile/",
+    "technolife": "https://www.technolife.com/category/mobile/mobile-phone",
+}
+BRANDS = {"سامسونگ": "Samsung Galaxy", "شیائومی": "Xiaomi", "پوکو": "Xiaomi Poco"}
+PRICE = r"([1-9][0-9]{0,2}(?:[,٫٬][0-9]{3}){2,3}) تومان"
+
+
+def parse_listing(source, html):
+    page = BeautifulSoup(html, "html.parser")
+    for link in page.select("a[href]"):
+        path = link["href"]
+        title = (
+            link.get_text(" ", strip=True)
+            .replace("ي", "ی")
+            .translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789"))
+        )
+        if source == "torob":
+            if not re.match(r"^/p/[a-f0-9-]{36}/", path):
+                continue
+            match = re.fullmatch(
+                r"گوشی (\S+) (?:\((?:ویتنام|چین|هند)\) )?([A-Za-z0-9 +]+) \| حافظه (\d{1,4}) رم (\d{1,2}) گیگابایت (?:از )?"
+                + PRICE,
+                title,
+            )
+            if not match:
+                continue
+            brand, model, size, ram, amount = match.groups()
+        else:
+            if not re.match(r"^/product-\d+/", path):
+                continue
+            match = re.fullmatch(
+                r"گوشی موبایل (\S+) (?:مدل )?([A-Za-z0-9 +]+) (?:دو سیم کارت )?ظرفیت (\d{1,4}) گیگابایت رم (\d{1,2}) گیگابایت(?: - (?:ویتنام|چین|هند))?",
+                title,
+            )
+            section = link.find_parent("section")
+            if not match or not section:
+                continue
+            for old in section.select(".line-through"):
+                old.decompose()
+            text = section.get_text(" ", strip=True)
+            prices = re.findall(PRICE, text)
+            if len(prices) != 1 or "ناموجود" in text:
+                continue
+            amount = prices[0]
+            brand, model, size, ram = match.groups()
+        if brand not in BRANDS or "+" in model or len(path) > 1900:
+            continue
+        model = model.removeprefix("Galaxy ") if brand == "سامسونگ" else model
+        key = (slug(BRANDS[brand] + " " + model), int(ram), int(size))
+        yield key, (int(re.sub(r"\D", "", amount)), urljoin(URLS[source], path))
+
+
+def sync_listing(source, phones, apply):
+    response = requests.get(URLS[source], timeout=(5, 20), allow_redirects=False)
+    if response.status_code != 200:
+        raise ValueError(f"{source} HTTP {response.status_code}")
+    rows = list(parse_listing(source, response.content.decode("utf-8")))
+    if not rows:
+        raise ValueError(f"No recognizable {source} offers")
+    with transaction.atomic():
+        variants = PhoneVariant.objects.filter(smartphone__in=phones).select_related(
+            "smartphone__brand"
+        )
+        if apply:
+            variants = variants.select_for_update()
+        known = {}
+        for v in variants:
+            key = (slug(v.smartphone.name), v.ram_gb, v.storage_gb)
+            known[key] = None if key in known else v
+        best = {}
+        for key, pair in rows:
+            if known.get(key):
+                best[key] = min(pair, best.get(key, pair))
+        if apply:
+            VariantOffer.objects.filter(
+                source=source, variant__smartphone__in=phones
+            ).delete()
+            VariantOffer.objects.bulk_create(
+                [
+                    VariantOffer(
+                        variant=known[key],
+                        source=source,
+                        source_url=url,
+                        price=amount,
+                        checked_at=timezone.now(),
+                    )
+                    for key, (amount, url) in best.items()
+                ]
+            )
+        return len(best)

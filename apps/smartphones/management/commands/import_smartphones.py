@@ -1,3 +1,4 @@
+from apps.smartphones.benchmarks import BENCHMARKS
 import json
 import re
 from pathlib import Path
@@ -9,7 +10,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.core.exceptions import ValidationError
 
-from apps.smartphones.models import Brand, Chipset, Smartphone
+from apps.smartphones.models import Brand, Chipset, Smartphone, PhoneVariant
 from apps.smartphones.specs import BASE, extract
 from apps.smartphones.zoomit import product_slug
 
@@ -51,7 +52,7 @@ def insert(row):
     cores = fields.pop("cpu_cores")
     brand, _ = Brand.objects.get_or_create(name=brand_name)
     chipset, _ = Chipset.objects.get_or_create(
-        name=chip_name, defaults={"cpu_cores": cores}
+        name=chip_name, defaults={"cpu_cores": cores, **BENCHMARKS.get(chip_name, {})}
     )
     phone = Smartphone(brand=brand, chipset=chipset, **fields)
     phone.full_clean()
@@ -119,4 +120,18 @@ class Command(BaseCommand):
                     )
         except (requests.RequestException, ValidationError, ValueError) as exc:
             raise CommandError(str(exc)) from exc
+        if opts["apply"] and not opts["live"]:
+            variants = json.loads(
+                SNAPSHOT.with_name("variants.json").read_text(encoding="utf-8")
+            )
+            PhoneVariant.objects.bulk_create(
+                [
+                    PhoneVariant(smartphone_id=pk, ram_gb=ram, storage_gb=size)
+                    for pk, key in Smartphone.objects.filter(
+                        zoomit_slug__in=list(variants)
+                    ).values_list("pk", "zoomit_slug")
+                    for ram, size in variants[key]
+                ],
+                ignore_conflicts=True,
+            )
         self.stdout.write(f'{"Imported" if opts["apply"] else "Preview"}: {count}')

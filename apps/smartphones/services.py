@@ -5,7 +5,7 @@ from django.utils import timezone
 from requests import RequestException
 
 from . import digikala, zoomit
-from .models import PriceCheck, PriceHistory, Smartphone
+from .models import PriceCheck, PriceHistory, Smartphone, VariantOffer
 
 
 @contextmanager
@@ -24,17 +24,41 @@ def sync_lock():
                 cursor.execute("SELECT pg_advisory_unlock(%s)", [lock_id])
 
 
-@transaction.atomic
-def record_check(phone, source, status, *, amount=None, url=None):
+def locked_phone(phone):
     current = (
         Smartphone.objects.select_for_update().select_related("brand").get(pk=phone.pk)
     )
     if current.brand.name != phone.brand.name or any(
         getattr(current, f) != getattr(phone, f)
-        for f in ("digikala_id", "name", "brand_id", "storage_gb", "ram_gb")
+        for f in (
+            "zoomit_slug",
+            "digikala_id",
+            "name",
+            "brand_id",
+            "storage_gb",
+            "ram_gb",
+        )
     ):
         raise ValueError("Catalog changed during lookup")
 
+    return current
+
+
+@transaction.atomic
+def record_check(phone, source, status, *, amount=None, url=None, variants=None):
+    current = locked_phone(phone)
+    if source == "zoomit":
+        VariantOffer.objects.filter(variant__smartphone=current, source=source).delete()
+        for (ram, storage), value in (variants or {}).items():
+            variant, _ = current.variants.get_or_create(ram_gb=ram, storage_gb=storage)
+            if value and (ram, storage) != (current.ram_gb, current.storage_gb):
+                VariantOffer.objects.create(
+                    variant=variant,
+                    source=source,
+                    source_url=url,
+                    price=value,
+                    checked_at=timezone.now(),
+                )
     result = status
     price = None
     if status == PriceCheck.Status.AVAILABLE:
@@ -59,10 +83,24 @@ def record_check(phone, source, status, *, amount=None, url=None):
 
 
 def check_price(phone, source, *, apply):
+    variants = {}
     try:
         if source == "zoomit":
             amount = zoomit.quote(phone)
             url = zoomit.url(phone)
+            if isinstance(amount, dict):
+                variants = amount
+                amount = variants.get((phone.ram_gb, phone.storage_gb))
+                if not amount:
+                    if apply:
+                        record_check(
+                            phone,
+                            source,
+                            PriceCheck.Status.UNMATCHED,
+                            variants=variants,
+                            url=url,
+                        )
+                    return f"primary unmatched, {sum(map(bool,variants.values()))} priced variants"
         else:
             amount = digikala.quote(phone)
             url = f"https://www.digikala.com/product/dkp-{phone.digikala_id}/"
@@ -83,6 +121,11 @@ def check_price(phone, source, *, apply):
     result = "preview"
     if apply:
         result = record_check(
-            phone, source, PriceCheck.Status.AVAILABLE, amount=amount, url=url
+            phone,
+            source,
+            PriceCheck.Status.AVAILABLE,
+            amount=amount,
+            url=url,
+            variants=variants,
         )
-    return f"{amount} toman ({result})"
+    return f"{amount} toman ({result}), {sum(map(bool, variants.values())) or 1} priced variants"

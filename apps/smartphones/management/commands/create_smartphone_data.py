@@ -1,3 +1,4 @@
+from apps.smartphones.benchmarks import BENCHMARKS
 from django.core.management.base import BaseCommand
 
 from apps.smartphones.models import (
@@ -30,8 +31,6 @@ class Command(BaseCommand):
 
                 "chipset": {
                     "name": "Apple A19 Pro",
-                    "antutu": 1800000,
-                    "geekbench": 9000,
                 },
 
                 "ram": 12,
@@ -58,8 +57,6 @@ class Command(BaseCommand):
 
                 "chipset": {
                     "name": "Snapdragon 8 Elite",
-                    "antutu": 2100000,
-                    "geekbench": 9500,
                 },
 
                 "ram":12,
@@ -86,8 +83,6 @@ class Command(BaseCommand):
 
                 "chipset":{
                     "name":"Snapdragon 8 Elite",
-                    "antutu":2100000,
-                    "geekbench":9500,
                 },
 
                 "ram":16,
@@ -113,8 +108,6 @@ class Command(BaseCommand):
 
                 "chipset":{
                     "name":"Google Tensor G5",
-                    "antutu":1400000,
-                    "geekbench":7000,
                 },
 
                 "ram":16,
@@ -140,8 +133,6 @@ class Command(BaseCommand):
 
                 "chipset":{
                     "name":"Snapdragon 8 Elite",
-                    "antutu":2100000,
-                    "geekbench":9500,
                 },
 
                 "ram":16,
@@ -176,10 +167,7 @@ class Command(BaseCommand):
 
             chipset, _ = Chipset.objects.get_or_create(
                 name=chipset_data["name"],
-                defaults={
-                    "antutu_score": chipset_data["antutu"],
-                    "geekbench_multi": chipset_data["geekbench"],
-                }
+                defaults=BENCHMARKS.get(chipset_data["name"], {})
             )
 
 

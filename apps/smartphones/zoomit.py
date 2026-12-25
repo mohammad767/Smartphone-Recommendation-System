@@ -83,7 +83,7 @@ def product_variants(data, phone):
         yield item
 
 
-def parse(phone, html):
+def parse_variants(phone, html):
     page = BeautifulSoup(html, "html.parser", parse_only=SoupStrainer("script"))
     product = read_product(page, phone)
     data = "".join(page_data(page))
@@ -107,11 +107,21 @@ def parse(phone, html):
         raise Unavailable("No confirmed availability")
     if offers.get("priceCurrency") != "IRR" or type(offers.get("lowPrice")) is not int:
         raise ValueError("Unexpected price format")
-    ram_options = set(
-        re.findall(rf"(?<!\d){phone.storage_gb} گیگابایت / (\d+) گیگابایت رم", data)
-    )
-    if ram_options != {str(phone.ram_gb)}:
-        raise Unavailable("Missing or ambiguous RAM configuration")
+    # Only the model's specifications describe its actual RAM/storage pairs.
+    memory = [
+        json.JSONDecoder().raw_decode(data, m.start())[0].get("value")
+        for m in re.finditer(r'\{"id":12458,"title":', data)
+    ]
+    if any(not isinstance(value, str) for value in memory):
+        raise ValueError("Invalid memory specifications")
+    # Older pages expose a dedicated memory string instead of the field ID.
+    if not memory:
+        memory = [
+            json.JSONDecoder().raw_decode(data, m.end())[0]
+            for m in re.finditer(r'"memory":\s*(?=")', data)
+        ]
+    options = memory_options(" ".join(memory))
+    prices = {}
     for item in variants:
         if item.get("inStock") is not True:
             continue
@@ -128,21 +138,46 @@ def parse(phone, html):
             or scopes[0]["now"] * 10 != offers["lowPrice"]
         ):
             raise ValueError("Inconsistent price units")
-        amounts = [
-            s.get("now") for s in scopes if s.get("value") == str(phone.storage_gb)
-        ]
-        if (
-            len(amounts) == 1
-            and type(amounts[0]) is int
-            and 0 < amounts[0] < 2**63
-            and amounts[0] >= scopes[0]["now"]
-        ):
-            return amounts[0]
-    raise Unavailable("No price for this storage capacity")
+        for size, rams in options.items():
+            amounts = [s.get("now") for s in scopes if s.get("value") == str(size)]
+            if len(rams) != 1 or len(amounts) != 1:
+                continue
+            amount = amounts[0]
+            key = (next(iter(rams)), size)
+            if (
+                type(amount) is int
+                and 0 < amount < 2**63
+                and amount >= scopes[0]["now"]
+            ):
+                if prices.setdefault(key, amount) != amount:
+                    raise ValueError("Conflicting variant prices")
+    return {
+        (ram, size): prices.get((ram, size))
+        for size, rams in options.items()
+        for ram in rams
+    }
+
+
+def memory_options(text):
+    options = {}
+    for size, unit, ram in re.findall(
+        r"(\d+) (گیگابایت|ترابایت) / (\d+) گیگابایت رم", text
+    ):
+        size = int(size) * (1024 if unit == "ترابایت" else 1)
+        if 0 < size <= 16384 and 0 < int(ram) <= 256:
+            options.setdefault(size, set()).add(int(ram))
+    return options
+
+
+def parse(phone, html):
+    amount = parse_variants(phone, html).get((phone.ram_gb, phone.storage_gb))
+    if not amount:
+        raise Unavailable("No unambiguous price for this configuration")
+    return amount
 
 
 def quote(phone):
     response = requests.get(url(phone), timeout=(5, 15), allow_redirects=False)
     if response.status_code != 200:
         raise ValueError(f"HTTP {response.status_code}")
-    return parse(phone, response.content.decode("utf-8"))
+    return parse_variants(phone, response.content.decode("utf-8"))

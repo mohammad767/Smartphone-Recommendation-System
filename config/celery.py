@@ -10,7 +10,7 @@ app = Celery("config")
 app.config_from_object("django.conf:settings", namespace="CELERY")
 app.autodiscover_tasks()
 
-PRICE_TASK = "apps.smartphones.tasks.refresh_prices"
+PRICE_TASK = "apps.smartphones.tasks.refresh_market"
 app.conf.beat_schedule = {
     "refresh-prices": {
         "task": PRICE_TASK,

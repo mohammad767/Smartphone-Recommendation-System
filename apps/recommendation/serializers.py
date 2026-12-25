@@ -8,6 +8,8 @@ class RecommendationSerializer(serializers.Serializer):
     source_url = serializers.CharField(allow_blank=True)
     priced_at = serializers.DateTimeField()
     recommendation_score = serializers.FloatField(source="score")
+    value_score = serializers.FloatField()
+    performance_per_million = serializers.FloatField()
     breakdown = serializers.DictField()
 
 

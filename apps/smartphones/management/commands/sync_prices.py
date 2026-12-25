@@ -3,18 +3,19 @@ from time import sleep
 from django.core.management.base import BaseCommand, CommandError
 from requests import RequestException
 
+from apps.smartphones.listings import sync_listing, URLS
 from apps.smartphones.digikala import discover
 from apps.smartphones.services import check_price, sync_lock
 from apps.smartphones.models import Smartphone
 
 
 class Command(BaseCommand):
-    help = "Check Zoomit or Digikala prices in toman. No writes unless --apply is provided."
+    help = "Check catalog prices in toman. No writes unless --apply is provided."
 
     def add_arguments(self, parser):
         parser.add_argument("--phone", type=int)
         parser.add_argument(
-            "--source", choices=["zoomit", "digikala"], default="zoomit"
+            "--source", choices=["zoomit", "digikala", *URLS], default="zoomit"
         )
         mode = parser.add_mutually_exclusive_group()
         mode.add_argument("--discover", action="store_true")
@@ -42,6 +43,15 @@ class Command(BaseCommand):
             raise CommandError(
                 "No matching phones. Use --discover and assign digikala_id in admin."
             )
+        if opts["source"] in URLS:
+            if opts["discover"]:
+                raise CommandError("Discovery only supports Digikala")
+            try:
+                count = sync_listing(opts["source"], phones, opts["apply"])
+            except (RequestException, ValueError) as exc:
+                raise CommandError(str(exc)) from exc
+            self.stdout.write(f"{count} matched offers")
+            return
         failures = 0
         for index, phone in enumerate(phones.iterator(chunk_size=100)):
             if index:

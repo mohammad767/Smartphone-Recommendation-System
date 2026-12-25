@@ -27,8 +27,8 @@ class Brand(models.Model):
         return self.name
 
 
-
 class Chipset(models.Model):
+    benchmark_url = models.URLField(blank=True)
     name = models.CharField(max_length=100, unique=True)
 
     antutu_score = models.PositiveIntegerField(
@@ -67,8 +67,11 @@ class Chipset(models.Model):
     )
 
 
-
 class Smartphone(models.Model):
+    @property
+    def effective_check(self):
+        return getattr(self, "selected_check", getattr(self, "price_check", None))
+
     
 
     DISPLAY_TYPE = (
@@ -219,7 +222,6 @@ class Smartphone(models.Model):
         return f"{self.brand.name} {self.name}"
 
 
-
 class PriceHistory(models.Model):
 
     smartphone = models.ForeignKey(
@@ -280,3 +282,46 @@ class PriceCheck(models.Model):
     verified_price = models.ForeignKey(
         PriceHistory, null=True, on_delete=models.CASCADE, related_name="+"
     )
+
+
+class PhoneVariant(models.Model):
+    smartphone = models.ForeignKey(
+        Smartphone, related_name="variants", on_delete=models.CASCADE
+    )
+    ram_gb = models.PositiveSmallIntegerField()
+    storage_gb = models.PositiveIntegerField()
+
+    class Meta:
+        ordering = ["storage_gb", "ram_gb"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["smartphone", "ram_gb", "storage_gb"],
+                name="unique_memory_variant",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(ram_gb__gt=0, storage_gb__gt=0),
+                name="positive_memory",
+            ),
+        ]
+
+
+class VariantOffer(models.Model):
+    """Current independent quotes. Primary Zoomit prices remain in PriceHistory."""
+
+    variant = models.ForeignKey(
+        PhoneVariant, related_name="offers", on_delete=models.CASCADE
+    )
+    source = models.CharField(max_length=16)
+    source_url = models.URLField(max_length=2048)
+    price = models.PositiveBigIntegerField()
+    checked_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["variant", "source"], name="unique_variant_provider"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(price__gt=0), name="positive_offer"
+            ),
+        ]

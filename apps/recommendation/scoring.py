@@ -109,6 +109,16 @@ def performance_score(phone):
         REFERENCE_MAX["storage_speed"],
     )
 
+    if (
+        chipset.antutu_score is None
+        and chipset.geekbench_single
+        and chipset.geekbench_multi
+    ):
+        cpu = 0.4 * geekbench_single + 0.6 * geekbench_multi
+        return round(
+            (cpu * 0.95 + cpu_frequency * 0.05) * 0.85 + ram * 0.10 + storage * 0.05, 2
+        )
+
     if chipset.antutu_score is None:
         # Without benchmark data use only the known hardware proxies.
         parts = [(ram, 2)]

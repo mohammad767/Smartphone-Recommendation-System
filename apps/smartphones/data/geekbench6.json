@@ -1,0 +1,182 @@
+{
+  "Apple A20 Pro": {
+    "geekbench_single": 4708,
+    "geekbench_multi": 12515,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/470529-apple-iphone-duo-review/"
+  },
+  "Apple A19 Pro": {
+    "geekbench_single": 3817,
+    "geekbench_multi": 9834,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/470529-apple-iphone-duo-review/"
+  },
+  "Google Tensor G6": {
+    "geekbench_single": 2691,
+    "geekbench_multi": 7579,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/470529-apple-iphone-duo-review/"
+  },
+  "Qualcomm SM8850-AC Snapdragon 8 Elite Gen 5": {
+    "geekbench_single": 3636,
+    "geekbench_multi": 10727,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/453842-oneplus-15-review/"
+  },
+  "Snapdragon 8 Elite": {
+    "geekbench_single": 3053,
+    "geekbench_multi": 9003,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/453842-oneplus-15-review/"
+  },
+  "Google Tensor G5": {
+    "geekbench_single": 2299,
+    "geekbench_multi": 5566,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/453842-oneplus-15-review/"
+  },
+  "Qualcomm SM8750-AC Snapdragon 8 Elite": {
+    "geekbench_single": 3158,
+    "geekbench_multi": 9919,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/453842-oneplus-15-review/"
+  },
+  "Apple A19": {
+    "geekbench_single": 3782,
+    "geekbench_multi": 9602,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/452019-iphone-17-review/"
+  },
+  "Apple A18": {
+    "geekbench_single": 3440,
+    "geekbench_multi": 8406,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/452019-iphone-17-review/"
+  },
+  "Apple A18 Pro": {
+    "geekbench_single": 3551,
+    "geekbench_multi": 8850,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/452019-iphone-17-review/"
+  },
+  "MediaTek Helio G99": {
+    "geekbench_single": 735,
+    "geekbench_multi": 2015,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/451636-samsung-galaxy-a07-review/"
+  },
+  "Unisoc T7250": {
+    "geekbench_single": 440,
+    "geekbench_multi": 1482,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/451636-samsung-galaxy-a07-review/"
+  },
+  "Samsung Exynos 1330": {
+    "geekbench_single": 982,
+    "geekbench_multi": 2007,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/451636-samsung-galaxy-a07-review/"
+  },
+  "MediaTek Dimensity 9400+": {
+    "geekbench_single": 2614,
+    "geekbench_multi": 7941,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/450685-xiaomi-15t-pro-review/"
+  },
+  "MediaTek Dimensity 9300+": {
+    "geekbench_single": 2197,
+    "geekbench_multi": 7013,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/450685-xiaomi-15t-pro-review/"
+  },
+  "Samsung Exynos 2400": {
+    "geekbench_single": 2160,
+    "geekbench_multi": 7067,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/450685-xiaomi-15t-pro-review/"
+  },
+  "Qualcomm SM8750-AB Snapdragon 8 Elite": {
+    "geekbench_single": 2983,
+    "geekbench_multi": 9013,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/449925-xiaomi-17-pro-max-review/"
+  },
+  "Google Tensor G4": {
+    "geekbench_single": 1945,
+    "geekbench_multi": 4709,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/447967-google-pixel-10-pro-xl-review/"
+  },
+  "MediaTek Helio G85": {
+    "geekbench_single": 409,
+    "geekbench_multi": 1331,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/447335-xiaomi-redmi-a5-review/"
+  },
+  "Samsung Exynos 2500": {
+    "geekbench_single": 1933,
+    "geekbench_multi": 7301,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/445054-samsung-galaxy-z-flip7-review/"
+  },
+  "Samsung Exynos 1380": {
+    "geekbench_single": 968,
+    "geekbench_multi": 2206,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/439245-samsung-galaxy-a26-review/"
+  },
+  "Samsung Exynos 1280": {
+    "geekbench_single": 963,
+    "geekbench_multi": 2097,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/439245-samsung-galaxy-a26-review/"
+  },
+  "MediaTek Dimensity 7300 Ultra": {
+    "geekbench_single": 1030,
+    "geekbench_multi": 2894,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/439245-samsung-galaxy-a26-review/"
+  },
+  "Qualcomm SM7435-AB Snapdragon 7s Gen 2": {
+    "geekbench_single": 1033,
+    "geekbench_multi": 2966,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/439245-samsung-galaxy-a26-review/"
+  },
+  "MediaTek Helio G99 Ultra": {
+    "geekbench_single": 729,
+    "geekbench_multi": 2009,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/439245-samsung-galaxy-a26-review/"
+  },
+  "Qualcomm SM6475-AB Snapdragon 6 Gen 3": {
+    "geekbench_single": 1012,
+    "geekbench_multi": 2939,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/438569-samsung-galaxy-a36-review/"
+  },
+  "MediaTek Dimensity 8400 Ultra": {
+    "geekbench_single": 1604,
+    "geekbench_multi": 6179,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/438569-samsung-galaxy-a36-review/"
+  },
+  "Samsung Exynos 1480": {
+    "geekbench_single": 1170,
+    "geekbench_multi": 3482,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/438569-samsung-galaxy-a36-review/"
+  },
+  "Samsung Exynos 1580": {
+    "geekbench_single": 1357,
+    "geekbench_multi": 3867,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/438569-samsung-galaxy-a36-review/"
+  },
+  "Qualcomm SM7635 Snapdragon 7s Gen 3": {
+    "geekbench_single": 1157,
+    "geekbench_multi": 3208,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/438094-samsung-galaxy-a56-review/"
+  },
+  "Exynos 2400e": {
+    "geekbench_single": 2077,
+    "geekbench_multi": 6268,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/438094-samsung-galaxy-a56-review/"
+  },
+  "MediaTek Dimensity 8350": {
+    "geekbench_single": 1327,
+    "geekbench_multi": 3891,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/435200-daria-bond-2-review/"
+  },
+  "MediaTek Dimensity 7200 Ultra": {
+    "geekbench_single": 1243,
+    "geekbench_multi": 2827,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/435200-daria-bond-2-review/"
+  },
+  "MediaTek Dimensity 8300 Ultra": {
+    "geekbench_single": 1428,
+    "geekbench_multi": 4347,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/430163-xiaomi-14t-pro-review/"
+  },
+  "Apple A17 Pro": {
+    "geekbench_single": 2960,
+    "geekbench_multi": 7339,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/428054-apple-iphone-16-pro-review-updated/"
+  },
+  "MediaTek Dimensity 7300": {
+    "geekbench_single": 1025,
+    "geekbench_multi": 2987,
+    "benchmark_url": "https://www.zoomit.ir/mobile-review/425314-cmf-phone1-nothing-review/"
+  }
+}

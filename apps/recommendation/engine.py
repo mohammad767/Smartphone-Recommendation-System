@@ -45,6 +45,7 @@ def rank_phones(user_preference, *, available_only=False):
         ):
             final_score = min(100, final_score + 10)
 
+        millions = phone.latest_price / 1_000_000
         recommendations.append(
             {
                 "smartphone": phone,
@@ -53,6 +54,10 @@ def rank_phones(user_preference, *, available_only=False):
                 "priced_at": phone.priced_at,
                 "score": round(final_score, 2),
                 "breakdown": scores,
+                "value_score": round(final_score / millions, 4) if millions else 0,
+                "performance_per_million": (
+                    round(scores["performance"] / millions, 4) if millions else 0
+                ),
             }
         )
 

@@ -1,3 +1,5 @@
+from datetime import timedelta
+from django.utils import timezone
 from rest_framework import serializers
 
 from .models import (
@@ -6,6 +8,8 @@ from .models import (
     Smartphone,
     PriceHistory,
     PriceCheck,
+    PhoneVariant,
+    VariantOffer,
 )
 
 
@@ -46,6 +50,7 @@ class ChipsetSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "name",
+            "benchmark_url",
             "antutu_score",
             "geekbench_multi",
             "geekbench_single",
@@ -89,9 +94,13 @@ class SmartphoneReadSerializer(serializers.ModelSerializer):
     performance_estimated = serializers.SerializerMethodField()
 
     def get_performance_estimated(self, obj) -> bool:
-        return obj.chipset.antutu_score is None
+        return obj.chipset.antutu_score is None and not (
+            obj.chipset.geekbench_single and obj.chipset.geekbench_multi
+        )
 
-    price_check = PriceCheckSerializer(read_only=True, allow_null=True)
+    price_check = PriceCheckSerializer(
+        source="effective_check", read_only=True, allow_null=True
+    )
 
     brand = BrandSerializer()
 
@@ -250,11 +259,51 @@ class PriceHistoryWriteSerializer(serializers.ModelSerializer):
 # =====================
 
 
+class OfferSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = VariantOffer
+        fields = ["price", "source", "source_url", "checked_at"]
+
+
+class VariantSerializer(serializers.ModelSerializer):
+    offers = OfferSerializer(many=True, read_only=True)
+
+    def to_representation(self, variant):
+        data = super().to_representation(variant)
+        phone = variant.smartphone
+        check = phone.effective_check
+        if (
+            check
+            and check.status == PriceCheck.Status.AVAILABLE
+            and check.verified_price_id == phone.last_id
+            and phone.last_id
+            and check.checked_at >= timezone.now() - timedelta(hours=24)
+            and (variant.ram_gb, variant.storage_gb) == (phone.ram_gb, phone.storage_gb)
+        ):
+            data["offers"].append(
+                OfferSerializer(
+                    dict(
+                        price=phone.latest_price,
+                        source=check.source,
+                        source_url=phone.source_url,
+                        checked_at=check.checked_at,
+                    )
+                ).data
+            )
+            data["offers"].sort(key=lambda row: row["price"])
+        return data
+
+    class Meta:
+        model = PhoneVariant
+        fields = ["ram_gb", "storage_gb", "offers"]
+
+
 class SmartphoneDetailSerializer(CatalogSerializer):
+    variants = VariantSerializer(many=True)
     price_history = PriceHistoryReadSerializer(many=True, read_only=True)
 
     class Meta(CatalogSerializer.Meta):
-        fields = CatalogSerializer.Meta.fields + ["price_history"]
+        fields = CatalogSerializer.Meta.fields + ["price_history", "variants"]
 
 
 class ComparisonSerializer(CatalogSerializer):

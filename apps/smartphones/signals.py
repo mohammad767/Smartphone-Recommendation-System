@@ -1,7 +1,7 @@
 from django.db.models.signals import post_save, pre_save
 from django.dispatch import receiver
 
-from .models import Brand, Chipset, PriceCheck, PriceHistory, Smartphone
+from .models import Brand, Chipset, VariantOffer, PriceCheck, PriceHistory, Smartphone
 from apps.recommendation.scoring import (
     calculate_and_save_scores,
     calculate_and_save_scores_bulk,
@@ -12,9 +12,13 @@ from apps.recommendation.scoring import (
 def score_new_or_updated_phone(sender, instance, raw, **kwargs):
     if not raw:
         if getattr(instance, "_variant_changed", False):
+            instance.variants.all().delete()
             PriceCheck.objects.filter(smartphone_id=instance.pk).delete()
             if Smartphone.price_check.related.is_cached(instance):
                 Smartphone.price_check.related.delete_cached_value(instance)
+        instance.variants.get_or_create(
+            ram_gb=instance.ram_gb, storage_gb=instance.storage_gb
+        )
         calculate_and_save_scores(instance)
 
 
@@ -32,6 +36,7 @@ def detect_variant_change(sender, instance, raw, **kwargs):
         pk=instance.pk,
         brand_id=instance.brand_id,
         name=instance.name,
+        zoomit_slug=instance.zoomit_slug,
         ram_gb=instance.ram_gb,
         storage_gb=instance.storage_gb,
         digikala_id=instance.digikala_id,
@@ -49,6 +54,7 @@ def detect_brand_rename(sender, instance, raw, **kwargs):
 @receiver(post_save, sender=Brand)
 def invalidate_renamed_brand(sender, instance, raw, created, **kwargs):
     if not raw and not created and getattr(instance, "_renamed", False):
+        VariantOffer.objects.filter(variant__smartphone__brand=instance).delete()
         PriceCheck.objects.filter(smartphone__brand=instance).delete()
 
 

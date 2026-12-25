@@ -6,7 +6,8 @@ from rest_framework.response import Response
 from rest_framework import status
 from django.db.models.deletion import ProtectedError
 from .models import Brand, Smartphone, PriceHistory
-from .catalog import catalog
+from .catalog import catalog, available_phones, fresh_offers
+from django.db.models import Prefetch
 from .serializers import (
     ComparisonSerializer,
     CatalogSerializer,
@@ -107,8 +108,10 @@ class BrandDetailAPIView(APIView):
 class SmartphoneAPIView(APIView):
 
     def get(self, request):
-        phones = catalog(
-            available_only=request.query_params.get("available_only") == "1"
+        phones = (
+            available_phones()
+            if request.query_params.get("available_only") == "1"
+            else catalog()
         )
         serializer = CatalogSerializer(phones, many=True)
         return Response({"data": serializer.data}, status=status.HTTP_200_OK)
@@ -136,7 +139,12 @@ class SmartphoneAPIView(APIView):
 )
 class SmartphoneDetailAPIView(APIView):
     def get(self, request, pk):
-        phone = get_object_or_404(catalog().prefetch_related("price_history"), pk=pk)
+        phone = get_object_or_404(
+            catalog().prefetch_related(
+                "price_history", Prefetch("variants__offers", queryset=fresh_offers())
+            ),
+            pk=pk,
+        )
 
         serializer = SmartphoneDetailSerializer(phone)
         return Response({"data": serializer.data}, status=status.HTTP_200_OK)

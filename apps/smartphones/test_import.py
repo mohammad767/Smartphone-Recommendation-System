@@ -55,6 +55,9 @@ class CatalogImportTests(TestCase):
         for _ in range(2):
             call_command("import_smartphones", apply=True, stdout=StringIO())
             self.assertEqual(Smartphone.objects.count(), len(rows))
+        from .models import PhoneVariant
+
+        self.assertEqual(PhoneVariant.objects.count(), 503)
         self.assertFalse(PriceHistory.objects.exists())
         self.assertFalse(
             Smartphone.objects.filter(chipset__antutu_score__isnull=False).exists()
