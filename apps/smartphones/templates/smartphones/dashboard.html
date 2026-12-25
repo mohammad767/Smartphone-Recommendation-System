@@ -1,0 +1,18 @@
+<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>پایش بازار | گوشی‌یار</title>
+{% include "smartphones/styles.html" %}
+<header><nav><strong>گوشی‌یار</strong> پنل مدیریت <a class="end" href="/admin/">مدیریت داده‌ها</a><a href="/market/">بازار</a></nav></header>
+<main><h1>پایش قیمت و منابع</h1><p>پوشش فعال بر اساس قیمت‌های تأییدشده در ۲۴ ساعت اخیر محاسبه می‌شود.</p>
+<div class="grid">
+<article>مدل‌ها<em>{{ phones }}</em></article><article>نسخه‌ها<em>{{ variants }}</em></article>
+<article>مدل‌های دارای قیمت<em>{{ active }} <small>({{ percent }}٪)</small></em></article>
+<article>قیمت‌های معتبر<em>{{ offers }}</em></article>
+</div>
+<section class="panel scroll"><h2>وضعیت منابع</h2>
+<table><tr><th>منبع</th><th>قیمت معتبر</th><th>آخرین قیمت تأییدشده</th><th>آخرین اجرا</th></tr>
+{% for s in sources %}<tr><td>{{ s.name }}</td><td>{{ s.offers }}</td><td dir="ltr">{{ s.last|date:"Y-m-d H:i"|default:"—" }}</td><td>{{ s.run.status|default:"بدون گزارش" }}</td></tr>{% endfor %}</table></section>
+<section class="panel scroll"><h2>اجرای همگام‌سازی</h2><table><tr><th>منبع</th><th>شروع به وقت تهران</th><th>پایان</th><th>نتیجه</th></tr>
+{% for r in runs %}<tr><td>{{ r.source }}</td><td dir="ltr">{{ r.started_at|date:"Y-m-d H:i:s" }}</td><td dir="ltr">{{ r.finished_at|date:"Y-m-d H:i:s"|default:"—" }}</td><td>{% if r.status == "success" %}<span class="tag">موفق</span>{% elif r.status == "failed" %}ناموفق{% else %}در حال اجرا{% endif %}</td></tr>{% empty %}<tr><td colspan="4">هنوز اجرایی ثبت نشده است.</td></tr>{% endfor %}</table></section>
+<section class="panel scroll"><h2>نسخه‌های اصلی بدون تأیید قیمت</h2><p>ممکن است نسخه‌های دیگر همین مدل قیمت داشته باشند.</p>
+<table><tr><th>گوشی</th><th>منبع</th><th>وضعیت</th><th>آخرین بررسی</th></tr>
+{% for c in issues %}<tr><td><a href="{% url 'admin:smartphones_smartphone_change' c.smartphone_id %}">{{ c.smartphone.name }}</a></td><td>{{ c.source }}</td><td>{{ c.status }}</td><td dir="ltr">{{ c.checked_at|date:"Y-m-d H:i" }}</td></tr>{% empty %}<tr><td colspan="4">موردی ثبت نشده است.</td></tr>{% endfor %}</table></section></main></html>

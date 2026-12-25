@@ -1,4 +1,5 @@
 from django.urls import path
+from . import market
 from .views import (
     ComparePhones,
     BrandAPIView,
@@ -10,6 +11,12 @@ from .views import (
 )
 
 urlpatterns = [
+    path("variants/<int:pk>/history/", market.PriceSeries.as_view()),
+    path("smartphones/<int:pk>/similar/", market.SimilarPhones.as_view()),
+    path("favorites/", market.Favorites.as_view()),
+    path("favorites/<int:pk>/", market.FavoriteToggle.as_view()),
+    path("alerts/", market.Alerts.as_view()),
+    path("alerts/<int:pk>/", market.AlertDetail.as_view()),
     path("smartphones/compare/", ComparePhones.as_view()),
     path("brands/", BrandAPIView.as_view()),
     path("brands/<int:pk>/", BrandDetailAPIView.as_view()),

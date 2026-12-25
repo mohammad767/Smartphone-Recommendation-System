@@ -213,3 +213,6 @@ if os.getenv("DJANGO_HTTPS_ONLY") == "1":
 CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", "redis://127.0.0.1:6379/0")
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+
+# Isolate public catalog JSON from Celery and authentication state.
+CATALOG_REDIS_URL = os.getenv("CATALOG_REDIS_URL", "")

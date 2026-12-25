@@ -11,6 +11,7 @@ x-price-process: &price-process
     DB_HOST: db
     DB_PORT: "5432"
     CELERY_BROKER_URL: redis://redis:6379/0
+    CATALOG_REDIS_URL: redis://redis:6379/1
     AUTO_IMPORT_PHONES: ${AUTO_IMPORT_PHONES:-0}
   depends_on:
     web:
@@ -33,6 +34,7 @@ services:
       DB_USER: ${DB_USER}
       DB_PASSWORD: ${DB_PASSWORD}
       DJANGO_DEBUG: ${DJANGO_DEBUG:-0}
+      CATALOG_REDIS_URL: redis://redis:6379/1
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-}
       DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost 127.0.0.1 [::1]}
       OTP_WEBHOOK_URL: ${OTP_WEBHOOK_URL:-}
@@ -48,7 +50,6 @@ services:
       timeout: 5s
       retries: 12
   redis:
-    profiles: [prices]
     image: redis:7-alpine
     restart: unless-stopped
     healthcheck:

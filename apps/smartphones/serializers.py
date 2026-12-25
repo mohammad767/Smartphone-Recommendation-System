@@ -295,7 +295,7 @@ class VariantSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = PhoneVariant
-        fields = ["ram_gb", "storage_gb", "offers"]
+        fields = ["id", "ram_gb", "storage_gb", "offers"]
 
 
 class SmartphoneDetailSerializer(CatalogSerializer):

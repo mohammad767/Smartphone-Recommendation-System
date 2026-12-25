@@ -29,7 +29,7 @@ progress{display:block;width:100%;height:9px;accent-color:#15967f}
 [hidden]{display:none}
 @media(max-width:800px){main{grid-template-columns:1fr}.grid{grid-template-columns:1fr 1fr}header{flex-wrap:wrap}h3{font-size:16px}}
 </style>
-<header><strong>گوشی‌یار</strong><small>قیمت‌های بدون منبع ممکن است نمونه باشند.</small></header>
+<header><strong>گوشی‌یار</strong><a href="/market/">بازار، نمودار و هشدار قیمت</a><small>قیمت‌های بدون منبع ممکن است نمونه باشند.</small></header>
 <h1>کدام گوشی برای شما مناسب‌تر است؟</h1>
 <p>بودجه و اهمیت هر ویژگی را تعیین کنید. برند دلخواه تا ۱۰ امتیاز بیشتر می‌گیرد.</p>
 <main>
@@ -78,7 +78,7 @@ function show(item){
   add(card,'p',format(item.latest_price)+' تومان');
   const source=add(card,"small","ثبت قیمت در "+new Date(item.priced_at).toLocaleString("fa-IR")+" · ");
   if(item.source_url){
-    const link=add(source,"a",item.source_url.startsWith("https://www.zoomit.ir/")?"زومیت":"دیجی‌کالا");
+    const link=add(source,"a",({"www.zoomit.ir":"زومیت","torob.com":"ترب","www.technolife.com":"تکنولایف","www.digikala.com":"دیجی‌کالا"})[new URL(item.source_url).hostname] || "منبع");
     link.href=item.source_url;
     link.rel="noopener noreferrer";
     link.target="_blank";

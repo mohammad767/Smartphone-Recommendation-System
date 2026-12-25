@@ -1,4 +1,5 @@
 from time import sleep
+from django.utils import timezone
 
 from django.core.management.base import BaseCommand, CommandError
 from requests import RequestException
@@ -6,7 +7,7 @@ from requests import RequestException
 from apps.smartphones.listings import sync_listing, URLS
 from apps.smartphones.digikala import discover
 from apps.smartphones.services import check_price, sync_lock
-from apps.smartphones.models import Smartphone
+from apps.smartphones.models import Smartphone, SyncRun
 
 
 class Command(BaseCommand):
@@ -26,7 +27,16 @@ class Command(BaseCommand):
             with sync_lock() as acquired:
                 if not acquired:
                     raise CommandError("Another price sync is running.")
-                self.run_checks(opts)
+                run = SyncRun.objects.create(source=opts["source"])
+                try:
+                    self.run_checks(opts)
+                    run.status = "success"
+                except Exception:
+                    run.status = "failed"
+                    raise
+                finally:
+                    run.finished_at = timezone.now()
+                    run.save(update_fields=["finished_at", "status"])
         else:
             self.run_checks(opts)
 

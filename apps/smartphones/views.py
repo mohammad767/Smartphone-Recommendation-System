@@ -1,12 +1,14 @@
 from drf_spectacular.utils import extend_schema, extend_schema_view
-from config.api_docs import wrapped, available
+from config.api_docs import wrapped
 from drf_spectacular.utils import OpenApiParameter
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from django.db.models.deletion import ProtectedError
 from .models import Brand, Smartphone, PriceHistory
-from .catalog import catalog, available_phones, fresh_offers
+from .catalog import catalog, fresh_offers
+from .search import CatalogFilters, search
+from .public_cache import public_catalog
 from django.db.models import Prefetch
 from .serializers import (
     ComparisonSerializer,
@@ -97,7 +99,7 @@ class BrandDetailAPIView(APIView):
 @extend_schema_view(
     get=extend_schema(
         operation_id="smartphones_list",
-        parameters=[available],
+        parameters=[CatalogFilters],
         responses=wrapped(CatalogSerializer, True),
     ),
     post=extend_schema(
@@ -108,13 +110,13 @@ class BrandDetailAPIView(APIView):
 class SmartphoneAPIView(APIView):
 
     def get(self, request):
-        phones = (
-            available_phones()
-            if request.query_params.get("available_only") == "1"
-            else catalog()
+        params = CatalogFilters(data=request.query_params)
+        params.is_valid(raise_exception=True)
+        filters = params.validated_data
+        return public_catalog(
+            filters,
+            lambda: {"data": CatalogSerializer(search(filters), many=True).data},
         )
-        serializer = CatalogSerializer(phones, many=True)
-        return Response({"data": serializer.data}, status=status.HTTP_200_OK)
 
     permission_classes = [CatalogPermission]
 

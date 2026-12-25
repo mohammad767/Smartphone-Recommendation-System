@@ -4,6 +4,7 @@ from django.db import connection, transaction
 from django.utils import timezone
 from requests import RequestException
 
+from .tracking import observe
 from . import digikala, zoomit
 from .models import PriceCheck, PriceHistory, Smartphone, VariantOffer
 
@@ -52,6 +53,7 @@ def record_check(phone, source, status, *, amount=None, url=None, variants=None)
         for (ram, storage), value in (variants or {}).items():
             variant, _ = current.variants.get_or_create(ram_gb=ram, storage_gb=storage)
             if value and (ram, storage) != (current.ram_gb, current.storage_gb):
+                observe(variant, source, value, url)
                 VariantOffer.objects.create(
                     variant=variant,
                     source=source,
@@ -62,6 +64,10 @@ def record_check(phone, source, status, *, amount=None, url=None, variants=None)
     result = status
     price = None
     if status == PriceCheck.Status.AVAILABLE:
+        primary = current.variants.get(
+            ram_gb=current.ram_gb, storage_gb=current.storage_gb
+        )
+        observe(primary, source, amount, url)
         price = current.price_history.order_by("-created_at", "-pk").first()
         if price and price.price == amount and price.source_url == url:
             result = "unchanged"

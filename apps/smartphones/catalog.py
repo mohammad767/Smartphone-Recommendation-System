@@ -29,11 +29,19 @@ def fresh_offers():
     ).order_by("price", "-variant__ram_gb", "-variant__storage_gb", "source")
 
 
-def available_phones(min_price=None, max_price=None):
+def available_phones(
+    min_price=None, max_price=None, *, base=None, min_ram=0, min_storage=0
+):
     """Select the cheapest verified configuration inside the requested budget."""
 
-    offers = fresh_offers().filter(variant__smartphone=OuterRef("pk"))
+    offers = fresh_offers().filter(
+        variant__smartphone=OuterRef("pk"),
+        variant__ram_gb__gte=min_ram,
+        variant__storage_gb__gte=min_storage,
+    )
     primary = Q(
+        ram_gb__gte=min_ram,
+        storage_gb__gte=min_storage,
         price_check__status=PriceCheck.Status.AVAILABLE,
         price_check__checked_at__gte=timezone.now() - timedelta(hours=24),
         price_check__verified_price_id=F("last_id"),
@@ -53,7 +61,7 @@ def available_phones(min_price=None, max_price=None):
         "variant__storage_gb",
     )
     query = (
-        catalog()
+        (catalog() if base is None else base)
         .annotate(
             primary_ok=primary,
             **{

@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>بازار گوشی | گوشی‌یار</title>
+{% include "smartphones/styles.html" %}
+<style>
+.layout{display:grid;grid-template-columns:255px 1fr;gap:24px;align-items:start}
+form{display:grid;gap:12px}
+#cards{grid-template-columns:repeat(auto-fill,minmax(min(265px,100%),1fr))}
+article{display:flex;flex-direction:column;gap:8px;align-items:stretch}
+article h3{line-height:1.55;text-align:right}
+article .price{margin-top:auto;color:var(--green);font-size:18px;font-weight:bold}
+article .primary{flex:1}
+dialog{color:inherit;width:min(670px,95vw);max-height:90vh}
+dialog::backdrop{background:#11223f88}
+dialog section{margin-top:17px;border-top:1px solid var(--line);padding-top:15px}
+dialog h2{flex:1;overflow-wrap:anywhere}
+dialog article{margin-top:10px}
+#notice{position:fixed;bottom:15px;left:50%;transform:translateX(-50%);background:var(--ink);color:white;padding:10px 18px;border-radius:12px;z-index:5}
+#chart svg{display:block;width:100%;height:auto}
+#filters .row>label{flex:1;min-width:80px}
+#status{margin:8px 0}
+#order{width:auto}
+#loginForm{max-width:380px;margin:12px auto}
+@media(max-width:740px){.layout{grid-template-columns:1fr;gap:6px}nav{gap:7px}nav strong{font-size:19px}nav button{padding:7px}main{padding-top:16px}}
+</style>
+<header><nav><strong>گوشی‌یار</strong><a href="/">پیشنهاد شخصی</a>{% if user.is_staff %}<a href="/admin/market/">پایش بازار</a>{% endif %}
+<button id="saved" class="end">علاقه‌مندی‌ها</button><button id="watches">هشدارها</button>{% if user.is_authenticated %}<form method="post" action="/admin/logout/">{% csrf_token %}<button class="primary" id="account">خروج</button></form>{% else %}<button class="primary" id="account">ورود</button>{% endif %}</nav></header>
+<main><h1>بازار گوشی</h1><p>قیمت‌ها به تومان است. برای دیدن نمودار و تنظیم هشدار، نسخهٔ موردنظر را انتخاب کنید.</p>
+<div class="layout">
+<aside class="panel">
+<form id="filters">
+<label>جست‌وجو<input name="q" type="search" placeholder="مدل، برند یا تراشه" maxlength="90"></label>
+<details open id="advanced"><summary>فیلترهای بیشتر</summary>
+<label>برند<select name="brand"><option value="">همهٔ برندها</option></select></label>
+<label>حداقل قیمت<input name="min_price" min="0" type="number" placeholder="تومان"></label>
+<label>حداکثر قیمت<input name="max_price" min="0" type="number" placeholder="تومان"></label>
+<div class="row"><label>حداقل رم<select name="min_ram"><option value="">همه</option><option>4</option><option>6</option><option>8</option><option>12</option><option>16</option></select></label>
+<label>حداقل حافظه<select name="min_storage"><option value="">همه</option><option>64</option><option>128</option><option>256</option><option>512</option><option>1024</option></select></label></div>
+<label>حداقل باتری (میلی‌آمپرساعت)<input type="number" min="0" name="min_battery"></label>
+<label>حداقل نرخ نوسازی (هرتز)<input type="number" min="0" name="min_refresh"></label>
+<label>وضعیت قیمت<select name="available_only"><option value="1">تأییدشده در ۲۴ ساعت اخیر</option><option value="0">همه، بر اساس نسخهٔ اصلی</option></select></label>
+</details>
+<button class="primary">اعمال فیلترها</button><button type="reset">پاک کردن</button>
+</form>
+</aside>
+<div style="min-width:0"><div class="row"><b id="status" role="status"></b>
+<select class="end" aria-label="ترتیب نتایج" id="order"><option value="price">ارزان‌ترین</option><option value="-price">گران‌ترین</option><option value="newest">جدیدترین</option><option value="performance">عملکرد بهتر</option><option value="battery">باتری بهتر</option></select></div>
+<div class="grid" id="cards"></div><button hidden id="more">نمایش بیشتر</button></div>
+</div></main>
+<dialog id="modal"><div class="row"><h2 id="heading"></h2><button id="close" aria-label="بستن">×</button></div><div id="body"></div><p role="status" id="feedback"></p></dialog>
+<div id="notice" hidden role="status"></div>
+<script>
+const $=id=>document.getElementById(id);
+const fmt=n=>n.toLocaleString('fa-IR');
+const money=n=>n?fmt(n)+' تومان':'بدون قیمت';
+const date=t=>new Date(t).toLocaleString('fa-IR',{dateStyle:'short',timeStyle:'short'});
+const memory=p=>'رم '+fmt(p.ram_gb)+' · حافظه '+fmt(p.storage_gb)+' گیگابایت';
+const source=s=>({zoomit:'زومیت',torob:'ترب',digikala:'دیجی‌کالا',technolife:'تکنولایف'})[s]||s;
+const modal=$('modal'),box=$('body'),filters=$('filters');
+const csrf=document.querySelector('[name=csrfmiddlewaretoken]')?.value;
+let access=csrf?'session':'',favorites=new Set(),rows=[],offset=0,requestId=0,dialogId=0,timer;
+function el(parent,tag,text='',cls=''){
+  const n=document.createElement(tag);n.textContent=text;n.className=cls;parent.append(n);return n;
+}
+function action(parent,text,fn,cls=''){
+  const n=el(parent,'button',text,cls); n.type='button';n.onclick=()=>Promise.resolve(fn()).catch(fail);return n;
+}
+function notice(text){
+  if(modal.open){$('feedback').textContent=text;return}
+  clearTimeout(timer);$('notice').hidden=false;$('notice').textContent=text;
+  timer=setTimeout(()=>$('notice').hidden=true,3600);
+}
+function fail(err){notice(err.message||'خطا در دریافت اطلاعات')}
+function openBox(title){
+  $('heading').textContent=title;box.replaceChildren();$('feedback').textContent='';
+  if(!modal.open)modal.showModal(); modal.scrollTop=0;return ++dialogId;
+}
+$('close').onclick=()=>modal.close();
+function logout(){
+  access='';favorites.clear();$('account').textContent='ورود';$('watches').textContent='هشدارها';
+  modal.close();paintStars();
+}
+async function api(url,method='GET',data){
+  const headers={'Content-Type':'application/json'};
+  if(access==='session')headers['X-CSRFToken']=csrf;
+  else if(access&&/^\/api\/(alerts|favorites)\//.test(url))headers.Authorization='Bearer '+access;
+  const r=await fetch(url,{method,headers,body:JSON.stringify(data)});
+  if(r.status===401){if(csrf)location.reload();logout();throw Error('لطفاً دوباره وارد شوید.')}
+  if(!r.ok)throw Error(r.status===503?'ارسال پیامک روی سرور فعال نیست.':r.status===429?'لطفاً کمی بعد دوباره تلاش کنید.':r.status===400?'مقادیر واردشده را بررسی کنید.':'دریافت اطلاعات ناموفق بود.');
+  return r.status===204?null:r.json();
+}
+function login(resume){
+  openBox('ورود به حساب');
+  const f=el(box,'form');f.id='loginForm';
+  const label=el(f,'label','شماره موبایل');const input=el(label,'input');
+  input.required=true;input.inputMode='numeric';input.dir='ltr';input.placeholder='09123456789';
+  const submit=el(f,'button','ارسال کد','primary');let ticket;
+  f.onsubmit=async e=>{
+    e.preventDefault();submit.disabled=true;
+    try{
+      const value=input.value.trim().replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c));
+      if(!ticket){
+        ticket=(await api('/auth/request-otp/','POST',{phone:value})).temp_token;
+        label.firstChild.nodeValue='کد شش‌رقمی پیامک';input.value='';input.placeholder='';input.maxLength=6;input.focus();submit.textContent='تأیید و ورود';
+      }else{
+        access=(await api('/auth/verify-otp/','POST',{temp_token:ticket,otp:value})).access;
+        $('account').textContent='خروج';modal.close();
+        await refreshPersonal();if(resume)await resume();
+      }
+    }catch(err){fail(err)}finally{submit.disabled=false}
+  };
+}
+if(!csrf)$('account').onclick=()=>access?logout():login();
+else refreshPersonal().catch(fail);
+async function refreshPersonal(){
+  const currentAccess=access;
+  const [saved,alerts]=await Promise.all([api('/api/favorites/'),api('/api/alerts/')]);
+  if(access!==currentAccess)return;
+  favorites=new Set(saved.data.map(p=>p.id));paintStars();
+  const n=alerts.data.filter(a=>a.notification&&!a.notification.read).length;
+  $('watches').textContent='هشدارها'+(n?' ('+fmt(n)+')':'');
+}
+setInterval(()=>{
+  if(access&&!document.hidden)refreshPersonal().catch(fail);
+},60000);
+function paintStars(){
+  document.querySelectorAll('[data-star]').forEach(n=>{
+    const yes=favorites.has(+n.dataset.star);n.textContent=yes?'♥ ذخیره شد':'♡ ذخیره';n.setAttribute('aria-pressed',yes);
+  })
+}
+async function toggle(id){
+  if(!access)return login(()=>favorites.has(id)?null:toggle(id));
+  await api('/api/favorites/'+id+'/',favorites.has(id)?'DELETE':'PUT');
+  await refreshPersonal();
+}
+function card(parent,p,verified){
+  const article=el(parent,'article');
+  const line=el(article,'div','','row');el(line,'small',p.brand.name);
+  if(p.similarity!=null)el(line,'span',fmt(p.similarity)+'٪ شباهت','tag end');
+  const title=el(article,'h3',p.name);title.dir='auto';
+  el(article,'small',memory(p));
+  el(article,'small',fmt(p.battery_mah)+' میلی‌آمپرساعت · '+fmt(p.display_refresh_hz)+' هرتز');
+  el(article,'div',money(p.latest_price),'price');
+  el(article,'small',verified?'تأییدشده · '+source(p.price_check.source):'نسخهٔ اصلی · ممکن است قیمت قدیمی یا نمونه باشد');
+  const buttons=el(article,'div','','row');
+  action(buttons,'قیمت و نمودار',()=>detail(p),'primary');
+  action(buttons,'♡ ذخیره',()=>toggle(p.id)).dataset.star=p.id;
+}
+async function saved(){
+  if(!access)return login(saved);
+  const id=openBox('علاقه‌مندی‌ها');
+  const {data}=await api('/api/favorites/');
+  if(dialogId!==id||!access)return;
+  if(!data.length)el(box,'p','هنوز گوشی‌ای ذخیره نکرده‌اید.');
+  for(const p of data){
+    const row=el(box,'section','','row');action(row,p.name,()=>detail(p));
+    action(row,'حذف',async()=>{await toggle(p.id);await saved()},'end');
+  }
+}
+$('saved').onclick=()=>saved().catch(fail);
+async function watches(){
+  if(!access)return login(watches);
+  const id=openBox('هشدارهای قیمت');
+  const {data}=await api('/api/alerts/');
+  if(dialogId!==id||!access)return;
+  if(!data.length)el(box,'p','از صفحهٔ قیمت و نمودار، یک هشدار بسازید.');
+  for(const a of data){
+    const area=el(box,'section');el(area,'h3',a.phone);el(area,'p',memory(a)+' · هدف '+money(a.target_price));
+    const n=a.notification,url='/api/alerts/'+a.variant_id+'/';
+    if(n){
+      el(area,'p',source(n.source)+' · '+money(n.price)+' · '+date(n.sent_at),'tag');
+      if(!n.read)action(area,'خواندم',async()=>{await api(url,'PATCH');await refreshPersonal();await watches()});
+    }else el(area,'small','در انتظار رسیدن قیمت به هدف ');
+    action(area,'حذف هشدار',async()=>{await api(url,'DELETE');await refreshPersonal();await watches()});
+  }
+}
+$('watches').onclick=()=>watches().catch(fail);
+function chart(parent,history){
+  el(parent,'h3','تغییرات قیمت');
+  if(!history.length){el(parent,'p','برای این نسخه قیمت تأییدشده‌ای ثبت نشده است.');return}
+  const provider=el(parent,'select');provider.setAttribute('aria-label','منبع نمودار');
+  for(const s of new Set(history.map(h=>h.source)))el(provider,'option',source(s)).value=s;
+  const graph=el(parent,'div');graph.id='chart';
+  provider.onchange=()=>{
+    graph.replaceChildren();
+    const points=history.filter(h=>h.source===provider.value);
+    const start=points[0],end=points.at(-1),diff=end.price-start.price;
+    el(graph,'p',points.length===1?'یک قیمت ثبت شده است. نمودار با تغییر قیمت شکل می‌گیرد.':
+      (diff>0?'افزایش ':diff<0?'کاهش ':'بدون تغییر ')+(diff?money(Math.abs(diff)):'')+' در این بازه');
+    if(points.length>1){
+      const prices=points.map(h=>h.price),low=Math.min(...prices),high=Math.max(...prices);
+      const t0=Date.parse(start.observed_at),span=Date.parse(end.observed_at)-t0;
+      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      svg.setAttribute('viewBox','0 0 540 164');svg.setAttribute('aria-label','تغییرات قیمت از چپ به راست، به تومان');
+      graph.append(svg);
+      function shape(type,attrs){
+        const node=document.createElementNS(svg.namespaceURI,type);
+        for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);
+        svg.append(node);return node;
+      }
+      const coords=points.map((h,i)=>[10+520*(span?(Date.parse(h.observed_at)-t0)/span:i/(points.length-1)),148-130*(h.price-low)/(high-low||1)]);
+      for(const y of [18,83,148])shape('line',{x1:0,x2:540,y1:y,y2:y,stroke:'#e0e5ef'});
+      shape('polyline',{points:coords.map(c=>c.join(',')).join(' '),fill:'none',stroke:'#4235b5','stroke-width':3});
+      coords.forEach(([cx,cy],i)=>{
+        const dot=shape('circle',{cx,cy,r:4,fill:'#006852'});
+        const title=document.createElementNS(svg.namespaceURI,'title');dot.append(title);
+        title.textContent=date(points[i].observed_at)+' · '+money(points[i].price);
+      });
+      const range=el(graph,'div','','row');range.dir='ltr';
+      el(range,'small',date(start.observed_at));el(range,'small',date(end.observed_at),'end');
+      el(graph,'small','کمترین '+money(low)+' · بیشترین '+money(high));
+    }
+    const list=el(graph,'details');list.open=points.length===1;
+    el(list,'summary','قیمت‌های ثبت‌شده ('+fmt(points.length)+')');
+    const table=el(list,'table');
+    for(const h of points.reverse()){
+      const tr=el(table,'tr');el(tr,'td',date(h.observed_at));el(tr,'td',money(h.price));
+    }
+  };provider.onchange();
+}
+async function detail(p){
+  const id=openBox(p.name);
+  const {data}=await api('/api/smartphones/'+p.id+'/');
+  if(id!==dialogId)return;
+  const select=el(el(box,'label','نسخهٔ گوشی'),'select');
+  for(const v of data.variants){
+    const option=el(select,'option',memory(v));option.value=v.id;
+    option.selected=v.ram_gb===p.ram_gb&&v.storage_gb===p.storage_gb;
+  }
+  const current=el(box,'div'),related=el(box,'section');
+  async function render(){
+    current.replaceChildren();const v=data.variants.find(x=>x.id===+select.value);
+    if(!v)return;
+    if(!v.offers.length)el(current,'p','این نسخه فعلاً قیمت تأییدشده ندارد.');
+    for(const o of v.offers){
+      const line=el(current,'div','','row');
+      el(line,'strong',money(o.price),'tag');
+      const link=el(line,'a',source(o.source));
+      if(o.source_url.startsWith('https://')){link.href=o.source_url;link.target='_blank';link.rel='noopener noreferrer'}
+      el(line,'small',date(o.checked_at));
+    }
+    const plot=el(current,'section');
+    const watch=el(current,'section');
+    el(watch,'h3','هشدار کاهش قیمت');
+    el(watch,'p','وقتی قیمت تأییدشده به هدف یا کمتر برسد، یک اعلان در بخش هشدارها می‌گیرید.');
+    const form=el(watch,'form'),input=el(el(form,'label','قیمت هدف به تومان'),'input');
+    input.type='number'; input.min=1;input.max=1e15;input.required=true;
+    el(form,'button','ثبت هشدار','primary');
+    form.onsubmit=e=>{
+      e.preventDefault();const target=+input.value;
+      const submit=async()=>{
+        await api('/api/alerts/'+v.id+'/','PUT',{target_price:target});
+        await refreshPersonal();notice('هشدار برای '+memory(v)+' ذخیره شد.');
+      };
+      if(!access)login(submit);else submit().catch(fail);
+    };
+    const response=await api('/api/variants/'+v.id+'/history/');chart(plot,response.data);
+  }
+  select.onchange=()=>{$('feedback').textContent='';render().catch(fail)};
+  render().catch(fail);
+  el(related,'h3','جایگزین‌های دارای قیمت');
+  const alternatives=await api('/api/smartphones/'+p.id+'/similar/?limit=3');
+  if(!alternatives.data.length)el(related,'small','گوشی مشابهی با قیمت معتبر پیدا نشد.');
+  alternatives.data.forEach(row=>card(related,row,true));paintStars();
+}
+function more(){
+  rows.slice(offset,offset+18).forEach(p=>card($('cards'),p,rows.verified));
+  offset+=18;$('more').hidden=offset>=rows.length;paintStars();
+}
+$('more').onclick=more;
+async function search(){
+  const id=++requestId;
+  $('cards').replaceChildren();$('status').textContent='در حال دریافت…';$('more').hidden=true;
+  const params=new URLSearchParams([...new FormData(filters)].filter(([k,v])=>v!==''));
+  params.set('sort',$('order').value);
+  try{
+    const {data}=await api('/api/smartphones/?'+params);
+    if(id!==requestId)return;
+    rows=data;rows.verified=params.get('available_only')==='1';offset=0;
+    $('status').textContent=rows.length?fmt(rows.length)+' مدل':'نتیجه‌ای پیدا نشد. فیلترها را تغییر دهید.';
+    more();
+  }catch(err){if(id===requestId)$('status').textContent=err.message}
+}
+filters.onsubmit=e=>{e.preventDefault();search()};
+filters.onreset=()=>{$('order').value='price';setTimeout(search,0)};
+$('order').onchange=search;
+if(matchMedia('(max-width:740px)').matches)$('advanced').open=false;
+api('/api/brands/').then(({data})=>data.forEach(b=>el(filters.elements.brand,'option',b.name))).catch(fail);
+search();
+</script></html>

@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 
 
@@ -325,3 +326,61 @@ class VariantOffer(models.Model):
                 condition=models.Q(price__gt=0), name="positive_offer"
             ),
         ]
+
+
+class Favorite(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    smartphone = models.ForeignKey(Smartphone, on_delete=models.CASCADE)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "smartphone"], name="favorite_once")
+        ]
+
+
+class PricePoint(models.Model):
+    """Changes in a single provider's verified price for one configuration."""
+
+    variant = models.ForeignKey(PhoneVariant, on_delete=models.CASCADE)
+    source = models.CharField(max_length=16)
+    price = models.PositiveBigIntegerField()
+    observed_at = models.DateTimeField()
+
+    class Meta:
+        indexes = [models.Index(fields=["variant", "source", "-observed_at"])]
+
+
+class PriceAlert(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    variant = models.ForeignKey(PhoneVariant, on_delete=models.CASCADE)
+    target_price = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "variant"], name="one_target_per_variant"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(target_price__gt=0), name="positive_target"
+            ),
+        ]
+
+
+class PriceNotification(models.Model):
+    alert = models.OneToOneField(
+        PriceAlert, on_delete=models.CASCADE, related_name="notification"
+    )
+    price = models.PositiveBigIntegerField()
+    source = models.CharField(max_length=16)
+    source_url = models.URLField(max_length=2048)
+    sent_at = models.DateTimeField(auto_now_add=True)
+    read = models.BooleanField(default=False)
+
+
+class SyncRun(models.Model):
+    source = models.CharField(max_length=16)
+    started_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True)
+    status = models.CharField(max_length=16, default="running")

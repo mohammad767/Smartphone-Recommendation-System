@@ -10,6 +10,8 @@ from django.utils import timezone
 
 from .models import PhoneVariant, VariantOffer
 from .zoomit import slug
+from .tracking import observe
+from .public_cache import changed
 
 URLS = {
     "torob": "https://torob.com/browse/94/گوشی-موبایل-mobile/",
@@ -89,6 +91,8 @@ def sync_listing(source, phones, apply):
             VariantOffer.objects.filter(
                 source=source, variant__smartphone__in=phones
             ).delete()
+            for key, (amount, url) in best.items():
+                observe(known[key], source, amount, url)
             VariantOffer.objects.bulk_create(
                 [
                     VariantOffer(
@@ -101,4 +105,5 @@ def sync_listing(source, phones, apply):
                     for key, (amount, url) in best.items()
                 ]
             )
+            changed()
         return len(best)
