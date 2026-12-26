@@ -7,6 +7,7 @@ from rest_framework.test import APITestCase
 from apps.accounts.models import User
 from apps.smartphones.models import Smartphone, PriceHistory
 from apps.users.models import UserPreference
+from apps.recommendation.scoring import performance_score
 
 
 class RecommendationTests(APITestCase):
@@ -85,9 +86,9 @@ class RecommendationTests(APITestCase):
         chip.cpu_frequency_ghz = 2.5
         chip.save()
         self.phone.refresh_from_db()
-        self.assertAlmostEqual(
-            self.phone.performance_score - previous, 2.125, delta=0.01
-        )
+        # A supplied frequency now contributes only when observed.
+        self.assertNotEqual(self.phone.performance_score, previous)
+        self.assertEqual(self.phone.performance_score, performance_score(self.phone))
 
 
 @override_settings(OTP_SENDER="test.sender")

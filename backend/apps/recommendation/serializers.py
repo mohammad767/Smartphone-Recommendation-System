@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from .models import SavedSearch
 from apps.smartphones.serializers import SmartphoneReadSerializer
 
 
@@ -11,6 +12,12 @@ class RecommendationSerializer(serializers.Serializer):
     value_score = serializers.FloatField()
     performance_per_million = serializers.FloatField()
     breakdown = serializers.DictField()
+    value_index = serializers.FloatField()
+    balanced_score = serializers.FloatField()
+    coverage = serializers.IntegerField()
+    feedback = serializers.IntegerField()
+    reasons = serializers.ListField(child=serializers.CharField())
+    caveats = serializers.ListField(child=serializers.CharField())
 
 
 class RecommendationPageSerializer(serializers.Serializer):
@@ -18,3 +25,16 @@ class RecommendationPageSerializer(serializers.Serializer):
     next = serializers.URLField(allow_null=True)
     previous = serializers.URLField(allow_null=True)
     results = RecommendationSerializer(many=True)
+
+    weights = serializers.DictField(child=serializers.FloatField())
+    picks = serializers.DictField(child=RecommendationSerializer())
+
+
+class FeedbackSerializer(serializers.Serializer):
+    vote = serializers.ChoiceField(choices=[-1, 0, 1])
+
+
+class SavedSearchSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SavedSearch
+        fields = ["id", "created_at", "preferences", "results"]

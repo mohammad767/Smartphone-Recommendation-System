@@ -1,4 +1,5 @@
 "use client";
+import { SavedResults } from "./insights";
 import { useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -13,6 +14,7 @@ import {
   Pencil,
   Settings2,
   Smartphone,
+  Mail,
 } from "lucide-react";
 import Link from "next/link";
 import {
@@ -62,7 +64,8 @@ export function Login() {
   const next = sessionLink(useSearchParams().get("next"));
   const [ticket, setTicket] = useState(""),
     [busy, setBusy] = useState(false),
-    [phone, setPhone] = useState(""),
+    [destination, setDestination] = useState(""),
+    [email, setEmail] = useState(false),
     [message, setMsg] = useState("");
   if (isPending) return <Loading />;
   if (isError) return <Retry retry={refetch} />;
@@ -77,41 +80,76 @@ export function Login() {
   return (
     <div className="panel fields login">
       <div className="intro">
-        <span className="stamp">
-          <Smartphone />
-        </span>
-        <h1>{ticket ? "تأیید شماره موبایل" : "ورود و ثبت‌نام"}</h1>
+        <span className="stamp">{email ? <Mail /> : <Smartphone />}</span>
+        <h1>
+          {ticket
+            ? email
+              ? "تأیید ایمیل"
+              : "تأیید شماره موبایل"
+            : "ورود و ثبت‌نام"}
+        </h1>
         <p className="muted">
           {ticket
-            ? "کد شش‌رقمی ارسال‌شده به " + phone + " را وارد کن."
+            ? "کد شش‌رقمی ارسال‌شده به " +
+              destination +
+              " را وارد کن. کد دو دقیقه اعتبار دارد."
             : "برای ذخیره گوشی‌ها و دریافت هشدار قیمت وارد شو."}
         </p>
       </div>
+      {!ticket && (
+        <div className="choices channels" role="group" aria-label="روش ورود">
+          <button
+            disabled={busy}
+            aria-pressed={!email}
+            onClick={() => {
+              setEmail(false);
+              setMsg("");
+            }}
+          >
+            <Smartphone size={17} />
+            موبایل
+          </button>
+          <button
+            disabled={busy}
+            aria-pressed={email}
+            onClick={() => {
+              setEmail(true);
+              setMsg("");
+            }}
+          >
+            <Mail size={17} />
+            ایمیل
+          </button>
+        </div>
+      )}
       <form
-        key={ticket}
+        key={String(email) + ticket}
         className="fields"
         onSubmit={async (e) => {
           e.preventDefault();
           setBusy(true);
           setMsg("");
-          const val = String(new FormData(e.currentTarget).get("input"))
-            .trim()
-            .replace(/[۰-۹]/g, (c) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(c)))
-            .replace(/[٠-٩]/g, (c) => String("٠١٢٣٤٥٦٧٨٩".indexOf(c)));
+          const raw = String(new FormData(e.currentTarget).get("input")).trim();
+          const val =
+            email && !ticket
+              ? raw
+              : raw
+                  .replace(/[۰-۹]/g, (c) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(c)))
+                  .replace(/[٠-٩]/g, (c) => String("٠١٢٣٤٥٦٧٨٩".indexOf(c)));
           try {
             if (!ticket) {
-              if (!/^(09\d{9}|\+989\d{9})$/.test(val)) {
+              if (!email && !/^(09\d{9}|\+989\d{9})$/.test(val)) {
                 setMsg("شماره موبایل معتبر وارد کن.");
                 return;
               }
               const { temp_token } = await api<{ temp_token: string }>(
                 "auth/request-otp",
                 "POST",
-                { phone: val },
+                email ? { email: val } : { phone: val },
                 s?.csrf,
               );
               setTicket(temp_token);
-              setPhone(val);
+              setDestination(val);
             } else {
               const result = await api<Session>(
                 "auth/session",
@@ -138,16 +176,18 @@ export function Login() {
         }}
       >
         <label>
-          {ticket ? "کد ورود" : "شماره موبایل"}
+          {ticket ? "کد ورود" : email ? "آدرس ایمیل" : "شماره موبایل"}
           <input
             name="input"
-            type="tel"
+            type={!ticket && email ? "email" : "tel"}
             dir="ltr"
-            autoComplete={ticket ? "one-time-code" : "tel"}
+            autoComplete={ticket ? "one-time-code" : email ? "email" : "tel"}
             required
-            maxLength={ticket ? 6 : 13}
-            minLength={ticket ? 6 : 11}
-            placeholder={ticket ? "______" : "09123456789"}
+            maxLength={ticket ? 6 : email ? 254 : 13}
+            minLength={ticket ? 6 : email ? 3 : 11}
+            placeholder={
+              ticket ? "______" : email ? "you@example.com" : "09123456789"
+            }
           />
         </label>
         {message && <p role="alert">{message}</p>}
@@ -163,7 +203,7 @@ export function Login() {
               setMsg("");
             }}
           >
-            تغییر شماره یا دریافت مجدد کد
+            تغییر روش ورود یا دریافت مجدد کد
           </Button>
         )}
       </form>
@@ -230,7 +270,7 @@ function Profile({ user }: { user: User }) {
               "PATCH",
               {
                 ...values,
-                email: values.email || null,
+                ...(user.phone ? { email: values.email || null } : {}),
                 birth_date: values.birth_date || null,
               },
               s?.csrf,
@@ -244,10 +284,12 @@ function Profile({ user }: { user: User }) {
           }
         }}
       >
-        <label>
-          شماره موبایل
-          <input readOnly value={user.phone} dir="ltr" />
-        </label>
+        {user.phone && (
+          <label>
+            شماره موبایل
+            <input readOnly value={user.phone} dir="ltr" />
+          </label>
+        )}
         <label>
           نام و نام خانوادگی
           <input
@@ -257,10 +299,11 @@ function Profile({ user }: { user: User }) {
           />
         </label>
         <label>
-          ایمیل
+          {user.phone ? "ایمیل تماس (برای ورود نیست)" : "ایمیل ورود"}
           <input
+            readOnly={!user.phone}
             type="email"
-            name="email"
+            name={user.phone ? "email" : undefined}
             dir="ltr"
             defaultValue={user.email || ""}
           />
@@ -332,6 +375,7 @@ export function Account() {
           <PreferencesForm saved={pref.data ? setting(pref.data) : initial} />
         )}
       </div>
+      <SavedResults />
     </Private>
   );
 }

@@ -134,3 +134,52 @@ test("gateway limits routes, methods and session changes", async ({
     ).status(),
   ).toBe(403);
 });
+
+test("email registration, saved results, feedback and repeat login", async ({
+  page,
+}) => {
+  test.skip(
+    !process.env.TEST_MAILBOX,
+    "Requires isolated Django email fixture",
+  );
+  await page.setViewportSize({ width: 375, height: 812 });
+  async function login() {
+    await page.goto("/login");
+    await button(page, "ایمیل").click();
+    await page.getByLabel("آدرس ایمیل").fill("Customer@Example.org");
+    await button(page, "دریافت کد ورود").click();
+    await expect(page.getByPlaceholder("______")).toBeVisible();
+    await page
+      .getByPlaceholder("______")
+      .fill(readFileSync(process.env.TEST_MAILBOX!, "utf8"));
+    await button(page, "تأیید و ورود").click();
+    await expect(page.getByLabel("ایمیل ورود")).toHaveValue(
+      "customer@example.org",
+    );
+    await fits(page);
+  }
+  await login();
+  await page.goto("/recommend");
+  await button(page, "مرحله بعد").click();
+  await button(page, "اقتصادی").click();
+  await button(page, "مرحله بعد").click();
+  await button(page, "نمایش پیشنهادها").click();
+  await page.getByText("چرا این گوشی؟").first().click();
+  await expect(page.getByText(/پوشش داده/).first()).toBeVisible();
+  await button(page, "مناسب من").first().click();
+  await expect(button(page, "مناسب من").first()).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await button(page, "ذخیره بهترین تطابق‌ها").click();
+  await expect(page.getByText(/تا پنج مدل با بالاترین تطابق/)).toBeVisible();
+  await fits(page);
+  await page.goto("/account");
+  await button(page, "خروج از حساب").click();
+  await expect(page).toHaveURL("/");
+  await login();
+  await expect(page.locator(".rec-history")).toContainText("iPhone 17 Pro");
+  page.once("dialog", (dialog) => dialog.accept());
+  await button(page, "پاک کردن تاریخچه").click();
+  await expect(page.locator(".rec-history")).toHaveCount(0);
+});

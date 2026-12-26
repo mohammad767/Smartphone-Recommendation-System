@@ -29,6 +29,7 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     phone = models.CharField(
         max_length=13,
+        null=True, blank=True,
         unique=True,
         validators=[PHONE_VALIDATOR]
     )
@@ -41,7 +42,6 @@ class User(AbstractBaseUser, PermissionsMixin):
 
 
     email = models.EmailField(
-        unique=True,
         null=True,
         blank=True
     )
@@ -88,8 +88,23 @@ class User(AbstractBaseUser, PermissionsMixin):
     REQUIRED_FIELDS = []
 
 
+    class Meta:
+        constraints = [
+            # Legacy mobile profiles contain self-reported contact addresses.
+            # Only OTP-verified, email-only accounts use email as a credential.
+            models.UniqueConstraint(
+                models.functions.Lower("email"), condition=models.Q(phone__isnull=True),
+                name="unique_email_login",
+            ),
+            models.CheckConstraint(
+                condition=(models.Q(phone__isnull=False) & ~models.Q(phone="")) |
+                (models.Q(email__isnull=False) & ~models.Q(email="")),
+                name="account_has_identifier",
+            ),
+        ]
+
     def __str__(self):
-        return self.phone
+        return self.phone or self.email or str(self.pk)
     
     
 class OTPSession(models.Model):
@@ -97,9 +112,12 @@ class OTPSession(models.Model):
     user = models.ForeignKey(
         User,
         on_delete=models.CASCADE,
+        null=True,
         related_name="otp_sessions"
     )
 
+
+    email = models.EmailField(null=True, db_index=True)
 
     otp_code_hash = models.CharField(
         max_length=128
@@ -267,4 +285,4 @@ class OTPSession(models.Model):
 
     def __str__(self):
 
-        return f"OTP Session - {self.user.phone}"
+        return f"OTP Session #{self.pk}"

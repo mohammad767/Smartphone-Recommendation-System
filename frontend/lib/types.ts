@@ -59,7 +59,8 @@ export type Detail = Phone & {
 };
 export type History = { source: string; observed_at: string; price: number };
 export type User = {
-  phone: string;
+  id: number;
+  phone: string | null;
   full_name: string | null;
   email: string | null;
   birth_date: string | null;
@@ -98,8 +99,20 @@ export type Match = {
   recommendation_score: number;
   breakdown: Record<string, number>;
   value_score: number;
+  value_index: number;
+  balanced_score: number;
+  reasons: string[];
+  caveats: string[];
+  coverage: number;
+  feedback: number;
 };
-export type Results = { count: number; next: string | null; results: Match[] };
+export type Results = {
+  picks: Partial<Record<"best" | "preferred" | "cheaper" | "stretch", Match>>;
+  weights: Record<string, number>;
+  count: number;
+  next: string | null;
+  results: Match[];
+};
 export const num = (n: number) =>
   n.toLocaleString("fa-IR", { maximumFractionDigits: 2 });
 export const date = (s: string) =>

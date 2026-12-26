@@ -1,4 +1,5 @@
 "use client";
+import { presets, usePreferences } from "./wizard";
 import { useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
@@ -34,6 +35,41 @@ export function Compare() {
       ),
   });
   const rows = q.data || [];
+  const preferences = usePreferences().data;
+  const [profile, setProfile] = useState("0");
+  const factors =
+    profile === "saved" && preferences
+      ? [
+          preferences.camera_weight,
+          preferences.performance_weight,
+          preferences.battery_weight,
+          preferences.display_weight,
+        ]
+      : (presets[+profile] || presets[0]).v;
+  const scores = rows.map((p) => {
+    const values = [
+      p.camera_score,
+      p.performance_score,
+      p.battery_score,
+      p.display_score,
+    ];
+    const avg =
+      factors.reduce((n, w, i) => n + w * (values[i] ?? 0), 0) /
+      factors.reduce((n, w) => n + w, 0);
+    const bonus =
+      profile === "saved" && preferences?.preferred_brand?.id === p.brand.id
+        ? 10
+        : 0;
+    return Math.round(Math.min(100, avg + bonus) * 100) / 100;
+  });
+  const utility = rows.map((p, i) =>
+    p.verified_primary_price
+      ? (scores[i] * 1000000) / p.verified_primary_price
+      : null,
+  );
+  const winners = rows.filter((_, i) => scores[i] === Math.max(...scores));
+  const prices = utility.filter((v): v is number => v !== null);
+  const topValue = rows.filter((_, i) => utility[i] === Math.max(...prices));
   return (
     <>
       <h1>مقایسه گوشی‌ها</h1>
@@ -98,6 +134,43 @@ export function Compare() {
           </label>
         )}
       </div>
+      {rows.length >= 2 && (
+        <section className="panel fields mb-4">
+          <label>
+            نوع استفاده برای مقایسه
+            <select
+              value={profile}
+              onChange={(e) => setProfile(e.target.value)}
+            >
+              {presets.map((p, i) => (
+                <option key={i} value={i}>
+                  {p.label}
+                </option>
+              ))}
+              {preferences && (
+                <option value="saved">اولویت‌های ذخیره‌شده</option>
+              )}
+            </select>
+          </label>
+          <p>
+            بالاترین امتیاز مشخصات ·{" "}
+            <bdi className="text-accent">
+              {winners.map((p) => p.name).join("، ")}
+            </bdi>{" "}
+            · {num(Math.max(...scores))} از ۱۰۰
+          </p>
+          {prices.length >= 2 && (
+            <p>
+              بیشترین امتیاز به ازای قیمت ·{" "}
+              <bdi>{topValue.map((p) => p.name).join("، ")}</bdi>
+            </p>
+          )}
+          <small>
+            این مقایسه برای نسخهٔ اصلی و بدون محدودیت بودجه است. فقط قیمت
+            تأییدشده در مقایسهٔ ارزش خرید لحاظ می‌شود.
+          </small>
+        </section>
+      )}
       {ids.length < 2 ? (
         <Empty text="برای شروع مقایسه حداقل دو گوشی انتخاب کنید.">
           <Link href="/market" className="row">
@@ -126,6 +199,32 @@ export function Compare() {
               </tr>
             </thead>
             <tbody>
+              <tr>
+                <th>امتیاز با اولویت شما</th>
+                {scores.map((v, i) => (
+                  <td
+                    key={i}
+                    className={v === Math.max(...scores) ? "best" : ""}
+                  >
+                    {num(v)}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <th>امتیاز به ازای میلیون تومان</th>
+                {utility.map((v, i) => (
+                  <td
+                    key={i}
+                    className={
+                      prices.length >= 2 && v === Math.max(...prices)
+                        ? "best"
+                        : ""
+                    }
+                  >
+                    {v === null ? "—" : num(v)}
+                  </td>
+                ))}
+              </tr>
               <tr>
                 <th>قیمت نسخه اصلی</th>
                 {rows.map((p) => (

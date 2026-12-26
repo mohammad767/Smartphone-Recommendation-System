@@ -37,7 +37,9 @@ export async function api<T>(
       429: "تعداد درخواست‌ها زیاد است. کمی بعد تلاش کنید.",
       503:
         path === "auth/request-otp"
-          ? "ارسال پیامک فعال نیست. تنظیمات درگاه پیامک را بررسی کنید."
+          ? body && typeof body === "object" && "email" in body
+            ? "ارسال ایمیل در دسترس نیست. تنظیمات SMTP را بررسی کنید."
+            : "ارسال پیامک در دسترس نیست. تنظیمات درگاه پیامک را بررسی کنید."
           : "سرویس فعلاً در دسترس نیست.",
     };
     throw new Failure(r.status, msg[r.status] || "ارتباط با سرور برقرار نشد.");
@@ -68,7 +70,7 @@ export function useBrands() {
 export function useAlerts() {
   const { data: s } = useSession();
   return useQuery({
-    queryKey: ["private", "alerts", s?.user?.phone],
+    queryKey: ["private", "alerts", s?.user?.id],
     queryFn: () => data<Alert[]>("api/alerts"),
     enabled: !!s?.user,
     refetchInterval: 60000,
@@ -80,7 +82,7 @@ export function useFavorites() {
     router = useRouter(),
     path = usePathname();
   const query = useQuery({
-    queryKey: ["private", "favorites", s?.user?.phone],
+    queryKey: ["private", "favorites", s?.user?.id],
     queryFn: () => data<Phone[]>("api/favorites"),
     enabled: !!s?.user,
   });
@@ -101,6 +103,7 @@ export function useFavorites() {
         s.csrf,
       );
       await client.invalidateQueries({ queryKey: ["private", "favorites"] });
+      await client.invalidateQueries({ queryKey: ["private", "suggestions"] });
       toast.success(
         exists ? "از علاقه‌مندی‌ها حذف شد" : "به علاقه‌مندی‌ها اضافه شد",
       );

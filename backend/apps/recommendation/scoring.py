@@ -1,3 +1,6 @@
+import math
+import re
+
 from apps.smartphones.models import Smartphone
 
 
@@ -90,14 +93,18 @@ def performance_score(phone):
         REFERENCE_MAX["gpu_frequency_mhz"],
     )
 
-    chipset_score = (
-        antutu * 0.45
-        + geekbench_multi * 0.20
-        + geekbench_single * 0.15
-        + gpu_frequency * 0.10
-        + cpu_frequency * 0.05
-        + cpu_cores * 0.05
-    )
+    # Missing benchmark components are not zero scores.
+    measured = [(antutu, 45)]
+    for raw, scaled, weight in (
+        (chipset.geekbench_multi, geekbench_multi, 20),
+        (chipset.geekbench_single, geekbench_single, 15),
+        (chipset.gpu_frequency_mhz, gpu_frequency, 10),
+        (chipset.cpu_frequency_ghz, cpu_frequency, 5),
+        (chipset.cpu_cores, cpu_cores, 5),
+    ):
+        if raw:
+            measured.append((scaled, weight))
+    chipset_score = sum(s * w for s, w in measured) / sum(w for _, w in measured)
 
     ram = _scale(
         phone.ram_gb,
@@ -115,13 +122,26 @@ def performance_score(phone):
         and chipset.geekbench_multi
     ):
         cpu = 0.4 * geekbench_single + 0.6 * geekbench_multi
-        return round(
-            (cpu * 0.95 + cpu_frequency * 0.05) * 0.85 + ram * 0.10 + storage * 0.05, 2
+        extras = [
+            (s, w)
+            for raw, s, w in (
+                (chipset.gpu_frequency_mhz, gpu_frequency, 10),
+                (chipset.cpu_frequency_ghz, cpu_frequency, 5),
+            )
+            if raw
+        ]
+        cpu = (cpu * 85 + sum(s * w for s, w in extras)) / (
+            85 + sum(w for _, w in extras)
         )
+        return round(cpu * 0.85 + ram * 0.10 + storage * 0.05, 2)
 
     if chipset.antutu_score is None:
         # Without benchmark data use only the known hardware proxies.
         parts = [(ram, 2)]
+        if chipset.gpu_frequency_mhz:
+            parts.append((gpu_frequency, 1))
+        if chipset.cpu_frequency_ghz:
+            parts.append((cpu_frequency, 1))
         if chipset.cpu_cores:
             parts.append((cpu_cores, 1))
         if phone.storage_type in STORAGE_SPEED_RANK:
@@ -144,7 +164,7 @@ def battery_score(phone):
         REFERENCE_MAX["battery"],
     )
 
-    if phone.fast_charging_w is None:
+    if not phone.fast_charging_w:
         return round(capacity, 2)
 
     charging = _scale(
@@ -153,7 +173,7 @@ def battery_score(phone):
     )
 
     return round(
-        capacity * 0.70 + charging * 0.30,
+        capacity * 0.8 + math.sqrt(charging * 100) * 0.2,
         2,
     )
 
@@ -185,16 +205,20 @@ def display_score(phone):
     )
 
 
-def camera_score(phone):
-    megapixel = _scale(
-        phone.main_camera_mp,
-        REFERENCE_MAX["camera"],
-    )
+def selfie_mp(phone):
+    value = (phone.details or {}).get("selfie")
+    match = re.match(r"^(\d+)\s*مگاپیکسل", value) if isinstance(value, str) else None
+    return int(match[1]) if match else None
 
-    return round(
-        min(100, megapixel * 0.85),
-        2,
-    )
+
+def camera_score(phone):
+    # Resolution proxy only. Sensor size, processing and optics are not measured.
+    main = 100 * math.log1p(min(phone.main_camera_mp, 200)) / math.log1p(200)
+    selfie = selfie_mp(phone)
+    if selfie:
+        front = 100 * math.log1p(min(selfie, 64)) / math.log1p(64)
+        return round(0.8 * main + 0.2 * front, 2)
+    return round(main, 2)
 
 
 def compute_scores(phone):

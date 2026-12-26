@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from config.observability import event
 from apps.smartphones.benchmarks import BENCHMARKS
+from apps.recommendation.scoring import camera_score
 from apps.smartphones.catalog import verified_catalog
 from apps.smartphones.models import (
     Brand,
@@ -237,7 +238,9 @@ class Command(BaseCommand):
             raise CommandError(str(exc)) from exc
         if opts["apply"] and not opts["live"]:
             if enriched:
-                Smartphone.objects.bulk_update(enriched, ["details"])
+                for phone in enriched:
+                    phone.camera_score = camera_score(phone)
+                Smartphone.objects.bulk_update(enriched, ["details", "camera_score"])
                 changed()
             variants = json.loads(
                 SNAPSHOT.with_name("variants.json").read_text(encoding="utf-8")

@@ -42,6 +42,15 @@ ALLOWED_HOSTS = os.getenv("DJANGO_ALLOWED_HOSTS", "localhost 127.0.0.1 [::1]").s
 CSRF_TRUSTED_ORIGINS = os.getenv("FRONTEND_ORIGINS", "http://localhost:3000 http://127.0.0.1:3000").split()
 OTP_WEBHOOK_URL = os.getenv("OTP_WEBHOOK_URL", "")
 OTP_WEBHOOK_TOKEN = os.getenv("OTP_WEBHOOK_TOKEN", "")
+EMAIL_HOST = os.getenv("EMAIL_HOST", "")
+EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_SSL = os.getenv("EMAIL_USE_SSL", "0") == "1"
+EMAIL_USE_TLS = not EMAIL_USE_SSL and os.getenv("EMAIL_USE_TLS", "1") == "1"
+EMAIL_TIMEOUT = 8
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "")
+
 OTP_SENDER = os.getenv("OTP_SENDER")
 if not OTP_SENDER and OTP_WEBHOOK_URL and OTP_WEBHOOK_TOKEN:
     OTP_SENDER = "apps.accounts.services.otp.send_webhook"

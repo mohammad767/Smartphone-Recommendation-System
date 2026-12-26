@@ -1,3 +1,4 @@
+import math
 import itertools
 
 from django.test import TestCase
@@ -89,7 +90,7 @@ class ScoringTestCase(TestCase):
         cpu = (1100000 / REFERENCE_MAX["antutu"]) * 100
         ram = (12 / REFERENCE_MAX["ram"]) * 100
         storage = (4 / REFERENCE_MAX["storage_speed"]) * 100
-        expected = round((cpu * 0.45 + 60 * 0.20) * 0.85 + ram * 0.10 + storage * 0.05, 2)
+        expected = round((cpu * 0.45 + 60 * 0.20) / 0.65 * 0.85 + ram * 0.10 + storage * 0.05, 2)
 
         self.assertEqual(performance_score(phone), expected)
 
@@ -124,7 +125,7 @@ class ScoringTestCase(TestCase):
 
         capacity = (4000 / REFERENCE_MAX["battery"]) * 100
         charging = (45 / REFERENCE_MAX["charging"]) * 100
-        expected = round(capacity * 0.7 + charging * 0.3, 2)
+        expected = round(capacity * 0.8 + math.sqrt(charging*100) * 0.2, 2)
 
         self.assertEqual(battery_score(phone), expected)
 
@@ -186,8 +187,7 @@ class ScoringTestCase(TestCase):
 
     def test_camera_score_matches_formula(self):
         phone = self._make_phone(main_camera_mp=180)
-        megapixel = (180 / REFERENCE_MAX["camera"]) * 100
-        expected = round(megapixel * 0.85, 2)
+        expected = round(100 * math.log1p(180) / math.log1p(200), 2)
         self.assertEqual(camera_score(phone), expected)
 
     def test_camera_score_monotonic_megapixels(self):

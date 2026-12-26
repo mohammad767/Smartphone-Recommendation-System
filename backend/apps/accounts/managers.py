@@ -3,14 +3,14 @@ from django.contrib.auth.base_user import BaseUserManager
 
 class UserManager(BaseUserManager):
 
-    def create_user(self, phone, password=None, **extra_fields):
+    def create_user(self, phone=None, password=None, **extra_fields):
 
+        phone = str(phone or '').strip() or None
         if not phone:
-            raise ValueError(
-                "Phone number is required"
-            )
-
-        phone = str(phone).strip()
+            email = (extra_fields.get("email") or "").strip().lower()
+            if not email:
+                raise ValueError("A phone number or email is required")
+            extra_fields["email"] = email
 
         user = self.model(
             phone=phone,

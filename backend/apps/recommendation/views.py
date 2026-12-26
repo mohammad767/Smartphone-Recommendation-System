@@ -10,7 +10,12 @@ from rest_framework.pagination import PageNumberPagination
 
 from apps.smartphones.models import Smartphone
 from .serializers import RecommendationSerializer
-from .engine import get_recommendations, rank_phones
+from django.shortcuts import get_object_or_404
+from rest_framework.authentication import SessionAuthentication
+from rest_framework_simplejwt.authentication import JWTAuthentication
+from .engine import report
+from .models import Feedback, SavedSearch
+from .serializers import FeedbackSerializer, SavedSearchSerializer
 from apps.users.models import UserPreference
 from apps.users.serializers import UserPreferenceWriteSerializer
 from .scoring import calculate_and_save_scores_bulk
@@ -18,7 +23,10 @@ from .scoring import calculate_and_save_scores_bulk
 
 filters = [
     available,
-    OpenApiParameter("ranking", str, enum=["score", "value", "performance"]),
+    OpenApiParameter(
+        "ranking", str, enum=["score", "value", "performance", "balanced"]
+    ),
+    OpenApiParameter("stretch", int, enum=[0, 1]),
     OpenApiParameter("sourced_only", int),
     OpenApiParameter("page", int),
     OpenApiParameter("page_size", int),
@@ -57,28 +65,43 @@ class CalculateScore(APIView):
 class RecommendationAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
+    authentication_classes = [JWTAuthentication, SessionAuthentication]
+
     def get(self, request):
-        recommendations = get_recommendations(
-            request.user,
-            available_only=request.query_params.get("available_only") == "1",
-        )
+        preference = get_object_or_404(UserPreference, user=request.user)
+        return self.paginate(request, preference)
 
-        return self.paginate(request, recommendations)
-
-    def paginate(self, request, recommendations):
-        if request.query_params.get("sourced_only") == "1":
-            recommendations = [item for item in recommendations if item["source_url"]]
-        ranking = request.query_params.get("ranking", "score")
-        if ranking not in ("score", "value", "performance"):
+    def paginate(self, request, preference):
+        query = request.query_params
+        ranking = query.get("ranking", "score")
+        fields = {
+            "score": "score",
+            "value": "value_score",
+            "performance": "performance_per_million",
+            "balanced": "balanced_score",
+        }
+        if ranking not in fields:
             return Response({"detail": "Invalid ranking."}, status=400)
-        if ranking != "score":
-            field = "value_score" if ranking == "value" else "performance_per_million"
-            recommendations.sort(key=lambda item: item[field], reverse=True)
+        results, picks, weights = report(
+            preference,
+            available_only=query.get("available_only") == "1",
+            sourced_only=query.get("sourced_only") == "1",
+            stretch=query.get("stretch") == "1",
+            user=request.user if request.user.is_authenticated else None,
+        )
+        results.sort(key=lambda r: r[fields[ranking]], reverse=True)
         paginator = RecommendationPagination()
-        page = paginator.paginate_queryset(recommendations, request, view=self)
-        serializer = RecommendationSerializer(page, many=True)
-
-        return paginator.get_paginated_response(serializer.data)
+        page = paginator.paginate_queryset(results, request, view=self)
+        response = paginator.get_paginated_response(
+            RecommendationSerializer(page, many=True).data
+        )
+        response.data["picks"] = (
+            {key: RecommendationSerializer(r).data for key, r in picks.items()}
+            if paginator.page.number == 1
+            else {}
+        )
+        response.data["weights"] = weights
+        return response
 
 
 @extend_schema_view(
@@ -96,10 +119,69 @@ class PreviewAPIView(RecommendationAPIView):
         serializer = UserPreferenceWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         preference = UserPreference(**serializer.validated_data)
-        return self.paginate(
-            request,
-            rank_phones(
-                preference,
-                available_only=request.query_params.get("available_only") == "1",
-            ),
+        return self.paginate(request, preference)
+
+
+class PrivateAPI(APIView):
+    permission_classes = [IsAuthenticated]
+    authentication_classes = [JWTAuthentication, SessionAuthentication]
+
+
+class FeedbackAPI(PrivateAPI):
+    @extend_schema(request=FeedbackSerializer, responses=FeedbackSerializer)
+    def put(self, request, pk):
+        serializer = FeedbackSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        phone = get_object_or_404(Smartphone, pk=pk)
+        vote = serializer.validated_data["vote"]
+        if vote:
+            Feedback.objects.update_or_create(
+                user=request.user, smartphone=phone, defaults={"vote": vote}
+            )
+        else:
+            Feedback.objects.filter(user=request.user, smartphone=phone).delete()
+        return Response({"vote": vote})
+
+
+class HistoryAPI(PrivateAPI):
+    @extend_schema(responses=SavedSearchSerializer(many=True))
+    def get(self, request):
+        return Response(
+            SavedSearchSerializer(
+                SavedSearch.objects.filter(user=request.user)[:20], many=True
+            ).data
         )
+
+    @extend_schema(
+        request=UserPreferenceWriteSerializer, responses={201: SavedSearchSerializer}
+    )
+    def post(self, request):
+        serializer = UserPreferenceWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        preference = UserPreference(**serializer.validated_data)
+        items, _, _ = report(preference, user=request.user, available_only=True)
+        # Recompute from trusted data instead of accepting prices from the client.
+        results = [
+            {
+                "id": r["smartphone"].pk,
+                "name": r["smartphone"].name,
+                "price": r["latest_price"],
+                "ram_gb": r["smartphone"].ram_gb,
+                "storage_gb": r["smartphone"].storage_gb,
+                "score": r["score"],
+            }
+            for r in items[:5]
+        ]
+        saved = SavedSearch.objects.create(
+            user=request.user,
+            preferences=UserPreferenceWriteSerializer(preference).data,
+            results=results,
+        )
+        old = SavedSearch.objects.filter(user=request.user).values("pk")[20:]
+        SavedSearch.objects.filter(pk__in=old).delete()
+        return Response(SavedSearchSerializer(saved).data, status=201)
+
+    @extend_schema(responses={204: None})
+    def delete(self, request):
+        SavedSearch.objects.filter(user=request.user).delete()
+        return Response(status=204)

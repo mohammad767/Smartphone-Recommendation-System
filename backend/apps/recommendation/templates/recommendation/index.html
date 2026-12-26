@@ -104,7 +104,7 @@ async function search(reset){
   form.querySelector('button').disabled=true;
   try{
     const response=await fetch('/api/recommendations/preview/?page='+page,{
-      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(filters)
+      method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':'{{ csrf_token }}'},body:JSON.stringify(filters)
     });
     if(response.status===400){
       message.textContent='بازهٔ قیمت را بررسی کنید و حداقل یک اولویت بالاتر از صفر انتخاب کنید.';

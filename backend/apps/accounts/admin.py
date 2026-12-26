@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
-from .models import User, OTPSession
+from .models import User
 
 
 @admin.register(User)
@@ -9,7 +9,7 @@ class CustomUserAdmin(UserAdmin):
     model = User
 
     list_display = [
-        "phone",
+        "__str__",
         "full_name",
         "email",
         "is_staff",
@@ -29,6 +29,14 @@ class CustomUserAdmin(UserAdmin):
     ]
 
     ordering = ["phone"]
+
+    def get_readonly_fields(self, request, obj=None):
+        fields = super().get_readonly_fields(request, obj)
+        if obj:
+            fields += ("phone",)
+            if not obj.phone:
+                fields += ("email",)
+        return fields
 
     # Explicitly list non-editable auto_now/auto_now_add fields here
     readonly_fields = (
@@ -75,6 +83,7 @@ class CustomUserAdmin(UserAdmin):
             "classes": ("wide",),
             "fields": (
                 "phone",
+                "email",
                 "password1",
                 "password2",
                 "is_active",

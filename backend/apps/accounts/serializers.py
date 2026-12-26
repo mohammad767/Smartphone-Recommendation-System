@@ -11,9 +11,8 @@ User = get_user_model()
 
 class RequestOTPSerializer(serializers.Serializer):
 
-    phone = serializers.CharField(
-        max_length=13
-    )
+    phone = serializers.CharField(max_length=13, required=False)
+    email = serializers.EmailField(max_length=254, required=False)
 
 
     def validate_phone(self, value):
@@ -31,16 +30,11 @@ class RequestOTPSerializer(serializers.Serializer):
 
     def validate(self, attrs):
 
-        phone = attrs["phone"]
-
-        user, created = User.objects.get_or_create(
-            phone=phone
-        )
-
-        attrs["user"] = user
-
+        if ("phone" in attrs) == ("email" in attrs):
+            raise serializers.ValidationError("Provide either phone or email.")
+        if "email" in attrs:
+            attrs["email"] = attrs["email"].lower()
         return attrs
-
 
 
 class VerifyOTPSerializer(serializers.Serializer):
@@ -115,6 +109,8 @@ class UserUpdateSerializer(serializers.ModelSerializer):
 
     def validate_email(self, value):
 
+        if self.instance and not self.instance.phone and value != self.instance.email:
+            raise serializers.ValidationError("Login email cannot be changed here.")
         if value == "":
             return None
 

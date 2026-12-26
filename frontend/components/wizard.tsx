@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { Picks, Vote, SaveResults } from "./insights";
+import { useEffect, useState } from "react";
 import {
   useInfiniteQuery,
   useQuery,
@@ -8,6 +9,9 @@ import {
 import { motion } from "motion/react";
 import {
   Camera,
+  BriefcaseBusiness,
+  Wallet,
+  BatteryFull,
   ArrowLeft,
   ArrowRight,
   Gamepad2,
@@ -52,7 +56,7 @@ export const setting = (p: Preferences): Settings =>
 export function usePreferences() {
   const session = useSession();
   return useQuery({
-    queryKey: ["private", "preferences", session.data?.user?.phone],
+    queryKey: ["private", "preferences", session.data?.user?.id],
     enabled: !!session.data?.user,
     queryFn: async () => {
       try {
@@ -179,19 +183,28 @@ export function Priorities({ value, change }: Controls) {
     </>
   );
 }
-const presets = [
+export const presets = [
   { label: "استفاده روزمره", icon: Smartphone, v: [50, 50, 50, 50] },
   { label: "عکاسی", icon: Camera, v: [100, 40, 50, 70] },
   { label: "بازی", icon: Gamepad2, v: [10, 100, 65, 90] },
   { label: "فیلم و سریال", icon: MonitorPlay, v: [10, 40, 80, 100] },
+  { label: "کاری", icon: BriefcaseBusiness, v: [20, 95, 85, 65] },
+  { label: "باتری و شارژ", icon: BatteryFull, v: [15, 35, 100, 35] },
+  { label: "اقتصادی", icon: Wallet, v: [35, 65, 75, 45] },
   { label: "سفر", icon: BatteryCharging, v: [75, 30, 100, 40] },
 ];
+const fa = (s: string) =>
+  s.replace(/[0-9]/g, (digit) => "۰۱۲۳۴۵۶۷۸۹"[Number(digit)]);
 const steps = ["بودجه", "نوع استفاده", "اولویت‌ها"];
 export function Wizard() {
   const [step, setStep] = useState(0),
     [s, set] = useState(initial),
-    [style, setStyle] = useState(0);
+    [style, setStyle] = useState(0),
+    [stretch, setStretch] = useState(false);
   const pref = usePreferences();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [step]);
   function select(i: number) {
     const [camera_weight, performance_weight, battery_weight, display_weight] =
       presets[i].v;
@@ -207,10 +220,13 @@ export function Wizard() {
   if (step === 3)
     return (
       <Matches
+        stretch={stretch && !!s.max_price}
+        economical={presets[style]?.icon === Wallet}
         value={s}
         edit={() => setStep(2)}
         reset={() => {
           set(initial);
+          setStretch(false);
           setStep(0);
           setStyle(0);
         }}
@@ -275,6 +291,17 @@ export function Wizard() {
               ))}
             </div>
             <Budget value={s} change={set} />
+            {!!s.max_price && (
+              <label className="row">
+                <input
+                  type="checkbox"
+                  checked={stretch}
+                  onChange={(e) => setStretch(e.target.checked)}
+                />
+                اگر گزینهٔ بهتری هست، تا ۱۰٪ بالاتر از بودجه را هم جداگانه نشان
+                بده
+              </label>
+            )}
             {pref.data && (
               <Button
                 variant="ghost"
@@ -340,6 +367,8 @@ export function Wizard() {
   );
 }
 function Matches({
+  stretch,
+  economical,
   value,
   edit,
   reset,
@@ -347,19 +376,33 @@ function Matches({
   value: Settings;
   edit: () => void;
   reset: () => void;
+  stretch: boolean;
+  economical: boolean;
 }) {
-  const [rank, setRank] = useState("score");
+  const [rank, setRank] = useState(economical ? "balanced" : "score");
+  const session = useSession();
   const q = useInfiniteQuery({
     initialPageParam: 1,
-    queryKey: ["suggestions", rank, value],
+    queryKey: [
+      "private",
+      "suggestions",
+      session.data?.user?.id,
+      rank,
+      value,
+      stretch,
+    ],
+    enabled: !!session.data,
     queryFn: ({ pageParam }) =>
       api<Results>(
         "api/recommendations/preview?available_only=1&page_size=8&ranking=" +
           rank +
           "&page=" +
-          pageParam,
+          pageParam +
+          "&stretch=" +
+          Number(stretch),
         "POST",
         value,
+        session.data?.csrf,
       ),
     getNextPageParam: (last, pages) =>
       last.next ? pages.length + 1 : undefined,
@@ -370,6 +413,7 @@ function Matches({
         <h1>پیشنهادهای شما</h1>
         <div className="row flex-wrap">
           <SaveSettings value={value} />
+          {!!q.data?.pages[0].count && <SaveResults value={value} />}
           <Button variant="outline" onClick={edit}>
             تغییر اولویت‌ها
           </Button>
@@ -378,6 +422,12 @@ function Matches({
           </Button>
         </div>
       </div>
+      {q.data && <Picks results={q.data.pages[0]} cap={value.max_price} />}
+      {session.data?.user && (
+        <small className="subtle">
+          بازخوردها و علاقه‌مندی‌ها می‌توانند وزن اولویت‌ها را کمی تغییر دهند.
+        </small>
+      )}
       <div className="between options-line">
         <p>
           {q.data
@@ -392,11 +442,14 @@ function Matches({
           onChange={(e) => setRank(e.target.value)}
         >
           <option value="score">امتیاز تطابق</option>
-          <option value="value">ارزش خرید</option>
+          <option value="balanced">تطابق و ارزش خرید</option>
+          <option value="value">امتیاز به ازای قیمت</option>
           <option value="performance">عملکرد به ازای قیمت</option>
         </select>
       </div>
-      {q.isPending ? (
+      {session.isError ? (
+        <Retry retry={session.refetch} />
+      ) : q.isPending ? (
         <Loading />
       ) : q.isError ? (
         <Retry retry={q.refetch} />
@@ -413,10 +466,32 @@ function Matches({
                 <Card
                   key={m.smartphone.id}
                   phone={{ ...m.smartphone, latest_price: m.latest_price }}
-                  badge={num(m.recommendation_score) + " از ۱۰۰"}
+                  badge={
+                    num(
+                      rank === "balanced"
+                        ? m.balanced_score
+                        : m.recommendation_score,
+                    ) + " از ۱۰۰"
+                  }
                 >
+                  <p className="reason">{fa(m.reasons[0])}</p>
                   <details className="breakdown">
-                    <summary>جزئیات امتیاز</summary>
+                    <summary>چرا این گوشی؟</summary>
+                    {m.reasons.slice(1).map((text) => (
+                      <p key={text}>{fa(text)}</p>
+                    ))}
+                    <p>
+                      تطابق {num(m.recommendation_score)} · ارزش خرید{" "}
+                      {num(m.value_index)} از ۱۰۰
+                    </p>
+                    <p>
+                      ارزش خرید ۵۰ نشان‌دهندهٔ میانهٔ کارایی نسبت به قیمت در این
+                      بازه است.
+                    </p>
+                    <p>پوشش داده‌های امتیازدهی {num(m.coverage)}٪</p>
+                    {m.caveats.map((text) => (
+                      <p key={text}>{fa(text)}</p>
+                    ))}
                     {Object.entries(m.breakdown).map(([k, v]) => (
                       <div key={k}>
                         <div className="between">
@@ -428,10 +503,8 @@ function Matches({
                         <progress max="100" value={v} />
                       </div>
                     ))}
-                    {m.smartphone.performance_estimated && (
-                      <small>عملکرد این مدل تخمینی است.</small>
-                    )}
                   </details>
+                  <Vote match={m} />
                 </Card>
               ))}
           </div>

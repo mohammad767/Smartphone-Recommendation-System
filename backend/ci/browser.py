@@ -1,6 +1,8 @@
 """Run explicitly with pytest ci/browser.py after building the Next.js app."""
 
 import json
+import re
+from django.core.mail.backends.locmem import EmailBackend
 import os
 import shutil
 import subprocess
@@ -42,7 +44,21 @@ def test_browser(live_server, settings, tmp_path):
 
     # Deliver the real generated code to the isolated browser test, never to an SMS provider.
     inbox = tmp_path / "sms.txt"
-    with patch("apps.accounts.services.otp.import_string") as sender:
+    mailbox = tmp_path / "mail.txt"
+    settings.EMAIL_HOST = "smtp.test"
+    settings.DEFAULT_FROM_EMAIL = "app@example.org"
+    settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+    original = EmailBackend.send_messages
+
+    def capture(backend, messages):
+        count = original(backend, messages)
+        assert messages[0].to == ["customer@example.org"]
+        mailbox.write_text(re.search(r"\b[0-9]{6}\b", messages[0].body)[0])
+        return count
+
+    with patch("apps.accounts.services.otp.import_string") as sender, patch.object(
+        EmailBackend, "send_messages", capture
+    ):
         sender.return_value.side_effect = lambda phone, code: inbox.write_text(code)
         subprocess.run(
             [shutil.which("npm"), "test"],
@@ -51,6 +67,7 @@ def test_browser(live_server, settings, tmp_path):
                 **os.environ,
                 "BACKEND_URL": live_server.url,
                 "TEST_INBOX": str(inbox),
+                "TEST_MAILBOX": str(mailbox),
             },
             check=True,
         )

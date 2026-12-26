@@ -1585,7 +1585,7 @@ dd {
   border-radius: 14px;
   font-size: 15px;
 }
-.choices button:last-child {
+.choices button:last-child:nth-child(odd) {
   grid-column: span 2;
 }
 .choices button:is(:hover, [aria-pressed="true"]) {
@@ -1705,4 +1705,84 @@ progress {
   .price {
     font-size: 13px;
   }
+}
+.channels button:last-child {
+  grid-column: auto;
+}
+.channels button {
+  padding: 10px;
+}
+.login input[type="email"] {
+  letter-spacing: normal;
+}
+.login .muted,
+.pick,
+.rec-history {
+  overflow-wrap: anywhere;
+}
+.picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
+  gap: 12px;
+  margin-block: 18px;
+}
+.pick {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px;
+  display: grid;
+  gap: 5px;
+}
+.pick:hover {
+  border-color: var(--accent);
+}
+.pick span,
+.pick strong {
+  color: var(--accent);
+  font-size: 14px;
+}
+.pick small,
+.reason {
+  color: var(--secondary);
+  font-size: 13px;
+}
+.pick b {
+  text-align: right;
+}
+.pick.stretch {
+  border-style: dashed;
+}
+.votes {
+  display: flex;
+  gap: 6px;
+  justify-content: space-between;
+  margin-block: 8px;
+  align-items: center;
+  font-size: 13px;
+}
+.votes button {
+  flex: 1;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.votes [aria-pressed="true"] {
+  background: var(--light);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.rec-history {
+  margin-block: 18px;
+}
+.rec-history details {
+  padding-block: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.rec-history a {
+  display: block;
+  padding-block: 5px;
+}
+.rec-history a:hover {
+  color: var(--accent);
 }

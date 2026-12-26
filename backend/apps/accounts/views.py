@@ -23,7 +23,8 @@ from .serializers import (
 )
 
 from rest_framework.permissions import IsAuthenticated
-from .services.otp import create_otp_session, verify_otp
+from .models import User
+from .services.otp import create_otp_session, request_email_otp, verify_otp
 
 
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -46,12 +47,16 @@ class RequestOTPAPIView(APIView):
     throttle_classes = [OTPThrottle]
 
     def post(self, request):
-        if not settings.OTP_SENDER:
-            return Response({"detail": "OTP delivery is unavailable."}, status=503)
         serializer = RequestOTPSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = serializer.validated_data["user"]
-        otp_data = create_otp_session(user)
+        fields = serializer.validated_data
+        if "email" in fields:
+            otp_data = request_email_otp(fields["email"])
+        else:
+            if not settings.OTP_SENDER:
+                return Response({"detail": "OTP delivery is unavailable."}, status=503)
+            user, _ = User.objects.get_or_create(phone=fields["phone"])
+            otp_data = create_otp_session(user)
         return Response(
             {"temp_token": otp_data},
             status=status.HTTP_200_OK,
