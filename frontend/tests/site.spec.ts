@@ -183,3 +183,27 @@ test("email registration, saved results, feedback and repeat login", async ({
   await button(page, "پاک کردن تاریخچه").click();
   await expect(page.locator(".rec-history")).toHaveCount(0);
 });
+
+test("email expiration and resend timer", async ({ page }) => {
+  await page.clock.install();
+  let requests = 0;
+  await page.route("**/gateway/auth/request-otp", async (route) => {
+    requests += 1;
+    await route.fulfill({ json: { temp_token: "fixture-" + requests } });
+  });
+  await page.goto("/login");
+  await button(page, "ایمیل").click();
+  await page.getByLabel("آدرس ایمیل").fill("demo@example.org");
+  await button(page, "دریافت کد ورود").click();
+  const resend = page.getByRole("button", { name: /ارسال مجدد/ });
+  await expect(resend).toBeDisabled();
+  await page.clock.fastForward(31000);
+  await expect(resend).toBeEnabled();
+  await page.clock.fastForward(90000);
+  await expect(button(page, "تأیید و ورود")).toBeDisabled();
+  await expect(page.getByText(/اعتبار کد تمام شد/)).toBeVisible();
+  await resend.click();
+  await expect(button(page, "تأیید و ورود")).toBeEnabled();
+  await expect(resend).toBeDisabled();
+  expect(requests).toEqual(2);
+});

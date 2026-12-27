@@ -1,15 +1,21 @@
 import secrets
 import uuid
+import math
+import logging
 from datetime import timedelta
 
 from django.conf import settings
 from django.core.mail import send_mail
 from django.db import connection, transaction
+from django.template.loader import render_to_string
 from django.utils import timezone
 from django.utils.module_loading import import_string
 from rest_framework.exceptions import APIException, Throttled
 
 from apps.accounts.models import User, OTPSession
+from .email_delivery import configuration_error, diagnostic
+
+logger = logging.getLogger("phones")
 
 
 class DeliveryUnavailable(APIException):
@@ -31,7 +37,7 @@ def create_otp_session(user):
 
 @transaction.atomic
 def request_email_otp(email):
-    if not settings.EMAIL_HOST or not settings.DEFAULT_FROM_EMAIL:
+    if configuration_error():
         raise DeliveryUnavailable()
     # Serialize concurrent requests even before an account exists.
     with connection.cursor() as cursor:
@@ -50,6 +56,10 @@ def request_email_otp(email):
             settings.DEFAULT_FROM_EMAIL,
             [email],
             fail_silently=False,
+            html_message=render_to_string(
+                "accounts/code.html",
+                {"code": code, "minutes": OTPSession.OTP_EXPIRY_MINUTES},
+            ),
         )
         if sent != 1:
             raise DeliveryUnavailable()
@@ -60,16 +70,28 @@ def request_email_otp(email):
 
 
 def issue(sessions, session, deliver):
-    recent = timezone.now() - timedelta(minutes=OTPSession.COOLDOWN_MINUTES)
-    if sessions.filter(created_at__gte=recent).count() >= OTPSession.MAX_ATTEMPTS:
-        raise Throttled()
+    now = timezone.now()
+    period = timedelta(minutes=OTPSession.COOLDOWN_MINUTES)
+    recent = list(
+        sessions.filter(created_at__gt=now - period).values_list(
+            "created_at", "is_used"
+        )[: OTPSession.MAX_ATTEMPTS]
+    )
+    if len(recent) >= OTPSession.MAX_ATTEMPTS:
+        raise Throttled(wait=math.ceil((recent[-1][0] + period - now).total_seconds()))
+    if session.email and recent and not recent[0][1]:
+        wait = 30 - (now - recent[0][0]).total_seconds()
+        if wait > 0:
+            raise Throttled(wait=math.ceil(wait))
     sessions.filter(is_used=False).update(is_used=True)
     code = str(100000 + secrets.randbelow(900000))
     session.set_otp(code)
     session.save()
     try:
         deliver(code)
-    except Exception:
+    except Exception as exc:
+        if session.email:
+            logger.warning("Email OTP delivery failed. %s", diagnostic(exc))
         raise DeliveryUnavailable() from None
     return session.temp_token
 

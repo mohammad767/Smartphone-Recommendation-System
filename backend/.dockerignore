@@ -2,6 +2,7 @@
 !requirements-runtime.txt
 !requirements-dev.txt
 !manage.py
+!setup_gmail.py
 !pytest.ini
 !apps/
 !apps/**

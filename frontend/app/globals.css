@@ -1786,3 +1786,15 @@ progress {
 .rec-history a:hover {
   color: var(--accent);
 }
+.otp-note {
+  background: var(--light);
+  padding: 10px 14px;
+  color: var(--accent);
+  border-radius: 12px;
+  font-size: 14px;
+  display: grid;
+  gap: 3px;
+}
+.otp-note small {
+  color: var(--secondary);
+}

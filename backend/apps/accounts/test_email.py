@@ -31,6 +31,8 @@ class EmailLoginTests(APITestCase):
         self.assertEqual(message.to, [self.address])
         code = re.search(r"\b[0-9]{6}\b", message.body)[0]
         self.assertEqual(set(result.json()), {"temp_token"})
+        self.assertIn(code, message.alternatives[0].content)
+        self.assertEqual(message.alternatives[0].mimetype, "text/html")
         return {**result.json(), "otp": code}
 
     def test_create_after_verification_and_reuse_across_session_and_jwt(self):
@@ -81,10 +83,19 @@ class EmailLoginTests(APITestCase):
             self.assertEqual(self.client.post(self.url, body).status_code, 400)
 
     def test_superseded_expired_and_locked(self):
-        first, second = self.ticket(), self.ticket()
+        first = self.ticket()
+        self.assertEqual(
+            self.client.post(self.url, {"email": self.address}).status_code, 429
+        )
+        self.assertEqual(len(mail.outbox), 1)
+        OTPSession.objects.update(created_at=timezone.now() - timedelta(seconds=31))
+        second = self.ticket()
         verify = "/auth/verify-otp/"
         self.assertEqual(self.client.post(verify, first).status_code, 400)
-        OTPSession.objects.update(expires_at=timezone.now() - timedelta(seconds=1))
+        OTPSession.objects.update(
+            created_at=timezone.now() - timedelta(seconds=121),
+            expires_at=timezone.now() - timedelta(seconds=1),
+        )
         self.assertEqual(self.client.post(verify, second).status_code, 400)
         third = self.ticket()
         for _ in range(4):
@@ -101,6 +112,7 @@ class EmailLoginTests(APITestCase):
         User.objects.update(is_active=True)
         for _ in range(4):
             self.ticket()
+            OTPSession.objects.update(created_at=timezone.now() - timedelta(seconds=31))
         self.assertEqual(
             self.client.post(self.url, {"email": self.address}).status_code, 429
         )
@@ -117,3 +129,54 @@ class EmailLoginTests(APITestCase):
                 self.client.post(self.url, {"email": self.address}).status_code, 503
             )
         send.assert_called_once()
+
+    def test_failed_resend_preserves_previous_ticket(self):
+        ticket = self.ticket()
+        OTPSession.objects.update(created_at=timezone.now() - timedelta(seconds=31))
+        with patch(
+            "apps.accounts.services.otp.send_mail",
+            side_effect=TimeoutError("secret details"),
+        ):
+            with self.assertLogs("phones", level="WARNING") as logs:
+                r = self.client.post(self.url, {"email": self.address})
+        self.assertEqual(r.status_code, 503)
+        self.assertNotIn("secret details", str(logs.output))
+        self.assertEqual(self.client.post("/auth/verify-otp/", ticket).status_code, 200)
+
+    def test_check_email_only_sends_on_explicit_flag(self):
+        from io import StringIO
+        from django.core.management import call_command
+
+        out = StringIO()
+        call_command("check_email", stdout=out)
+        self.assertEqual(len(mail.outbox), 0)
+        call_command("check_email", send_to_self=True, stdout=out)
+        self.assertEqual(mail.outbox[0].to, ["app@example.org"])
+        self.assertFalse(OTPSession.objects.exists())
+
+    @override_settings(
+        EMAIL_HOST_USER="app@example.org",
+        EMAIL_HOST_PASSWORD="sensitive",
+        EMAIL_USE_TLS=False,
+        EMAIL_USE_SSL=False,
+    )
+    def test_no_credentials_over_plaintext(self):
+        from django.core.management import call_command, CommandError
+
+        with self.assertRaisesMessage(CommandError, "Enable STARTTLS"):
+            call_command("check_email")
+        self.assertEqual(
+            self.client.post(self.url, {"email": self.address}).status_code, 503
+        )
+        self.assertFalse(mail.outbox)
+
+    @patch("apps.accounts.management.commands.check_email.get_connection")
+    def test_auth_error_redacted(self, connect):
+        from smtplib import SMTPAuthenticationError
+        from django.core.management import call_command, CommandError
+
+        connect.side_effect = SMTPAuthenticationError(535, b"secret text")
+        with self.assertRaises(CommandError) as caught:
+            call_command("check_email")
+        self.assertIn("App Password", str(caught.exception))
+        self.assertNotIn("secret", str(caught.exception))

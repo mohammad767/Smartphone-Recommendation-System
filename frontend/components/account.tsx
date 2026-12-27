@@ -1,6 +1,6 @@
 "use client";
 import { SavedResults } from "./insights";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -66,7 +66,44 @@ export function Login() {
     [busy, setBusy] = useState(false),
     [destination, setDestination] = useState(""),
     [email, setEmail] = useState(false),
-    [message, setMsg] = useState("");
+    [message, setMsg] = useState(""),
+    [sentAt, setSentAt] = useState(0),
+    [now, setNow] = useState(0);
+  useEffect(() => {
+    if (!ticket || !email) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [ticket, email]);
+  const elapsed = Math.floor((now - sentAt) / 1000);
+  const resendWait = Math.max(0, 30 - elapsed);
+  const expired = !!ticket && email && elapsed >= 120;
+  async function sendCode(val: string) {
+    const { temp_token } = await api<{ temp_token: string }>(
+      "auth/request-otp",
+      "POST",
+      email ? { email: val } : { phone: val },
+      s?.csrf,
+    );
+    const started = Date.now();
+    setSentAt(started);
+    setNow(started);
+    setTicket(temp_token);
+    setDestination(val);
+  }
+  async function resend() {
+    setBusy(true);
+    setMsg("");
+    try {
+      await sendCode(destination);
+      toast.success("کد تازه ارسال شد. از آخرین ایمیل استفاده کن.");
+    } catch (error) {
+      setMsg(
+        error instanceof Failure ? error.message : "خطا در ارتباط با سرور",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   if (isPending) return <Loading />;
   if (isError) return <Retry retry={refetch} />;
   if (s?.user)
@@ -142,14 +179,7 @@ export function Login() {
                 setMsg("شماره موبایل معتبر وارد کن.");
                 return;
               }
-              const { temp_token } = await api<{ temp_token: string }>(
-                "auth/request-otp",
-                "POST",
-                email ? { email: val } : { phone: val },
-                s?.csrf,
-              );
-              setTicket(temp_token);
-              setDestination(val);
+              await sendCode(val);
             } else {
               const result = await api<Session>(
                 "auth/session",
@@ -179,6 +209,12 @@ export function Login() {
           {ticket ? "کد ورود" : email ? "آدرس ایمیل" : "شماره موبایل"}
           <input
             name="input"
+            autoFocus={!!ticket}
+            disabled={expired}
+            inputMode={ticket ? "numeric" : email ? "email" : "tel"}
+            defaultValue={
+              !ticket && email === destination.includes("@") ? destination : ""
+            }
             type={!ticket && email ? "email" : "tel"}
             dir="ltr"
             autoComplete={ticket ? "one-time-code" : email ? "email" : "tel"}
@@ -191,11 +227,34 @@ export function Login() {
           />
         </label>
         {message && <p role="alert">{message}</p>}
-        <Button disabled={busy}>
+        {ticket && email && (
+          <div className="otp-note">
+            <span>
+              {expired
+                ? "اعتبار کد تمام شد. یک کد تازه بگیر."
+                : "زمان باقی‌مانده " + num(120 - elapsed) + " ثانیه"}
+            </span>
+            <small>اگر ایمیل را نمی‌بینی، پوشهٔ هرزنامه را هم بررسی کن.</small>
+          </div>
+        )}
+        <Button disabled={busy || expired}>
           {busy ? "لطفاً صبر کنید…" : ticket ? "تأیید و ورود" : "دریافت کد ورود"}
         </Button>
+        {ticket && email && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy || resendWait > 0}
+            onClick={resend}
+          >
+            {resendWait > 0
+              ? "ارسال مجدد تا " + num(resendWait) + " ثانیهٔ دیگر"
+              : "ارسال مجدد کد"}
+          </Button>
+        )}
         {ticket && (
           <Button
+            disabled={busy}
             type="button"
             variant="ghost"
             onClick={() => {
@@ -203,7 +262,9 @@ export function Login() {
               setMsg("");
             }}
           >
-            تغییر روش ورود یا دریافت مجدد کد
+            {email
+              ? "تغییر ایمیل یا روش ورود"
+              : "تغییر روش ورود یا دریافت مجدد کد"}
           </Button>
         )}
       </form>

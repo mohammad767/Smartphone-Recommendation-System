@@ -1,0 +1,59 @@
+# A dedicated, disposable application and mailbox. No production .env is passed.
+name: gooshiyar-mailtest
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: mailtest
+      POSTGRES_USER: mailtest
+      POSTGRES_PASSWORD: local-only
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "mailtest", "-d", "mailtest"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  mailpit:
+    image: axllent/mailpit:v1.26.2
+    environment:
+      MP_MAX_MESSAGES: "30"
+    ports:
+      - "127.0.0.1:8025:8025"
+  web:
+    build:
+      context: ./backend
+      dockerfile: docker/Dockerfile
+    command: sh -c "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8000 --noreload"
+    environment:
+      DJANGO_DEBUG: "1"
+      DJANGO_ALLOWED_HOSTS: "localhost 127.0.0.1 web"
+      FRONTEND_ORIGINS: "http://127.0.0.1:13000 http://localhost:13000"
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_USER: mailtest
+      DB_PASSWORD: local-only
+      DB_NAME: mailtest
+      EMAIL_HOST: mailpit
+      EMAIL_PORT: "1025"
+      EMAIL_USE_TLS: "0"
+      DEFAULT_FROM_EMAIL: "gooshiyar@example.test"
+    depends_on:
+      db:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready/',timeout=3)"]
+      interval: 4s
+      timeout: 5s
+      retries: 20
+  frontend:
+    build: ./frontend
+    environment:
+      BACKEND_URL: "http://web:8000"
+    ports:
+      - "127.0.0.1:13000:3000"
+    depends_on:
+      web:
+        condition: service_healthy
