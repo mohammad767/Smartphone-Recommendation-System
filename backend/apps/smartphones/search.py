@@ -1,4 +1,7 @@
-from django.db.models import Q
+from .query import parse
+from apps.recommendation.learning import learn
+from apps.recommendation.engine import match
+from apps.users.models import UserPreference
 from rest_framework import serializers
 from .catalog import catalog, available_phones, phone_details
 
@@ -18,24 +21,38 @@ class CatalogFilters(serializers.Serializer):
     max_price = serializers.IntegerField(min_value=0, max_value=10**15, required=False)
     available_only = serializers.BooleanField(default=False)
     sort = serializers.ChoiceField(
-        choices=["newest", "price", "-price", "performance", "battery"],
-        default="newest",
+        choices=[
+            "relevance",
+            "personal",
+            "newest",
+            "price",
+            "-price",
+            "performance",
+            "battery",
+        ],
+        required=False,
     )
 
     def validate(self, data):
         if data.get("min_price", 0) > data.get("max_price", 10**15):
             raise serializers.ValidationError("Invalid price range")
+        data.setdefault("sort", "relevance" if data.get("q") else "newest")
+        try:
+            query = parse(data.get("q", ""))
+        except ValueError:
+            raise serializers.ValidationError("Conflicting search requirements")
+        if query.maximum is not None:
+            data["max_price"] = min(query.maximum, data.get("max_price", 10**15))
+        if data["sort"] == "personal" and not data["available_only"]:
+            raise serializers.ValidationError(
+                "Personal ranking requires verified prices"
+            )
         return data
 
 
-def search(filters):
+def search(filters, user=None):
+    query = parse(filters.get("q", ""))
     base = phone_details() if filters["available_only"] else catalog()
-    for word in filters.get("q", "").split():
-        base = base.filter(
-            Q(name__icontains=word)
-            | Q(brand__name__icontains=word)
-            | Q(chipset__name__icontains=word)
-        )
     for param, lookup in {
         "brand": "brand__name__iexact",
         "chipset": "chipset__name__icontains",
@@ -50,16 +67,28 @@ def search(filters):
     if filters["available_only"]:
         rows = list(
             available_phones(
-                minimum, maximum, base=base, min_ram=ram, min_storage=storage
+                minimum,
+                maximum,
+                base=base,
+                min_ram=ram,
+                min_storage=storage,
+                exact_ram=query.ram,
+                exact_storage=query.storage,
             )
         )
     else:
         base = base.filter(ram_gb__gte=ram, storage_gb__gte=storage)
+        if query.ram is not None:
+            base = base.filter(ram_gb=query.ram)
+        if query.storage is not None:
+            base = base.filter(storage_gb=query.storage)
         if minimum is not None:
             base = base.filter(latest_price__gte=minimum)
         if maximum is not None:
             base = base.filter(latest_price__lte=maximum)
         rows = list(base)
+    relevance = {p.pk: query.relevance(p) for p in rows}
+    rows = [p for p in rows if relevance[p.pk] is not None]
     sort = filters["sort"]
     if sort in ("price", "-price"):
         sign = 1 if sort == "price" else -1
@@ -76,4 +105,20 @@ def search(filters):
                 p.pk,
             )
         )
+    if sort in ("relevance", "personal"):
+        if sort == "personal":
+            pref = UserPreference.objects.filter(user=user).first() or UserPreference()
+            profile = learn(pref, user)
+            rows.sort(
+                key=lambda p: match(
+                    p, pref, profile.weights, profile.votes, profile.favorites
+                )["score"],
+                reverse=True,
+            )
+        if query.intents:
+            rows.sort(
+                key=lambda p: sum(getattr(p, k + "_score") for k in query.intents),
+                reverse=True,
+            )
+        rows.sort(key=lambda p: relevance[p.pk], reverse=True)
     return rows

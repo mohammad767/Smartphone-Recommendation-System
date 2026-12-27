@@ -108,11 +108,29 @@ class BrandDetailAPIView(APIView):
     ),
 )
 class SmartphoneAPIView(APIView):
+    def get_authenticators(self):
+        from rest_framework.authentication import SessionAuthentication
+
+        authenticators = super().get_authenticators()
+        if getattr(getattr(self, "request", None), "method", None) in ("GET", "HEAD"):
+            authenticators.append(SessionAuthentication())
+        return authenticators
 
     def get(self, request):
         params = CatalogFilters(data=request.query_params)
         params.is_valid(raise_exception=True)
         filters = params.validated_data
+        if filters["sort"] == "personal":
+            if not request.user.is_authenticated:
+                return Response({"detail": "Login required."}, status=401)
+            return Response(
+                {
+                    "data": CatalogSerializer(
+                        search(filters, request.user), many=True
+                    ).data
+                },
+                headers={"Cache-Control": "private, no-store"},
+            )
         return public_catalog(
             filters,
             lambda: {"data": CatalogSerializer(search(filters), many=True).data},

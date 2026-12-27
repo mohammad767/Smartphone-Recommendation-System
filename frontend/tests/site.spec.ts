@@ -17,6 +17,12 @@ test.beforeEach(async ({ page }) => {
 });
 test("market, version and price history", async ({ page }) => {
   await page.goto("/market");
+  await page.getByPlaceholder("مدل یا تراشه").fill("آیفون ۱۷ پرو ۱۰۲۴ گیگ");
+  await button(page, "اعمال فیلترها").click();
+  await expect(page.locator(".product-link").first()).toHaveAttribute(
+    "href",
+    /storage=1024/,
+  );
   await page.getByPlaceholder("مدل یا تراشه").fill("iPhone");
   await button(page, "اعمال فیلترها").click();
   await expect(page).toHaveURL(/q=iPhone/);
@@ -96,6 +102,9 @@ test("OTP session, profile, preferences, favorite, alert and logout", async ({
   await expect(page.getByLabel("حداکثر قیمت (تومان)")).toHaveValue("150000000");
   await fits(page);
   await page.goto("/market");
+  await page.getByLabel("مرتب‌سازی").selectOption("personal");
+  await expect(page).toHaveURL(/sort=personal/);
+  await expect(page.getByText(/امتیاز تطابق با ترجیحات حساب/)).toBeVisible();
   await page.locator(".product-link").first().click();
   const heart = page.locator(".detail .fav");
   await heart.click();

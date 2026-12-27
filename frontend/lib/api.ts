@@ -78,9 +78,11 @@ export function useSession() {
     staleTime: 60000,
   });
 }
-export function usePhones(search = "available_only=1") {
+export function usePhones(search = "available_only=1", owner?: number) {
   return useQuery({
-    queryKey: ["phones", search],
+    queryKey: owner
+      ? ["private", "suggestions", "market", owner, search]
+      : ["phones", search],
     queryFn: () => data<Phone[]>("api/smartphones?" + search),
   });
 }

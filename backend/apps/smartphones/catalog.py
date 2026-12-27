@@ -38,7 +38,14 @@ def fresh_offers():
 
 
 def verified_catalog(
-    min_price=None, max_price=None, *, base=None, min_ram=0, min_storage=0
+    min_price=None,
+    max_price=None,
+    *,
+    base=None,
+    min_ram=0,
+    min_storage=0,
+    exact_ram=None,
+    exact_storage=None
 ):
     """Match the most recent primary verification or a fresh independent offer."""
     offers = fresh_offers().filter(
@@ -53,6 +60,10 @@ def verified_catalog(
         price_check__checked_at__gte=timezone.now() - timedelta(hours=24),
         price_check__verified_price_id=Subquery(latest_history().values("pk")[:1]),
     )
+    for field, value in (("ram_gb", exact_ram), ("storage_gb", exact_storage)):
+        if value is not None:
+            offers = offers.filter(**{"variant__" + field: value})
+            primary &= Q(**{field: value})
     if min_price is not None:
         offers = offers.filter(price__gte=min_price)
         primary &= Q(price_check__verified_price__price__gte=min_price)
@@ -80,11 +91,24 @@ def verified_catalog(
 
 
 def available_phones(
-    min_price=None, max_price=None, *, base=None, min_ram=0, min_storage=0
+    min_price=None,
+    max_price=None,
+    *,
+    base=None,
+    min_ram=0,
+    min_storage=0,
+    exact_ram=None,
+    exact_storage=None
 ):
     """Select the cheapest verified configuration inside the requested budget."""
     for phone in verified_catalog(
-        min_price, max_price, base=base, min_ram=min_ram, min_storage=min_storage
+        min_price,
+        max_price,
+        base=base,
+        min_ram=min_ram,
+        min_storage=min_storage,
+        exact_ram=exact_ram,
+        exact_storage=exact_storage,
     ):
         offer = phone.best_offer
         price = phone.price_check.verified_price if phone.primary_ok else None

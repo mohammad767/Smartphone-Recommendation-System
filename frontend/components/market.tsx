@@ -2,7 +2,7 @@
 import { useSearchParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { SlidersHorizontal, Search } from "lucide-react";
-import { useBrands, usePhones } from "@/lib/api";
+import { useBrands, usePhones, useSession } from "@/lib/api";
 import { num, brandName } from "@/lib/types";
 import { Grid, More, Loading, Retry, Empty } from "./cards";
 import { Button } from "./ui/button";
@@ -15,7 +15,8 @@ export function Market() {
     />
   );
 }
-function Catalog({ values }: { values: URLSearchParams }) {
+function Catalog({ values: original }: { values: URLSearchParams }) {
+  const values = new URLSearchParams(original);
   const router = useRouter();
   const [invalid, setInvalid] = useState(false);
   const [filters, setFilters] = useState(false),
@@ -23,7 +24,14 @@ function Catalog({ values }: { values: URLSearchParams }) {
   const verified = values.get("available_only") !== "0";
   const brands = useBrands();
   values.set("available_only", verified ? "1" : "0");
-  const q = usePhones(values.toString());
+  const session = useSession();
+  const personal = verified && !!session.data?.user;
+  if (!personal && values.get("sort") === "personal") values.delete("sort");
+  const sort = values.get("sort") || (values.get("q") ? "relevance" : "newest");
+  const q = usePhones(
+    values.toString(),
+    sort === "personal" ? session.data?.user?.id : undefined,
+  );
   const options = (key: string, label: string, items: number[]) => (
     <label>
       {label}
@@ -70,6 +78,8 @@ function Catalog({ values }: { values: URLSearchParams }) {
             }
             setInvalid(false);
             setFilters(false);
+            if (p.get("available_only") === "0" && p.get("sort") === "personal")
+              p.delete("sort");
             router.push("/market?" + p);
           }}
         >
@@ -98,6 +108,9 @@ function Catalog({ values }: { values: URLSearchParams }) {
               defaultValue={values.get("q") || ""}
               placeholder="مدل یا تراشه"
             />
+            <small className="subtle">
+              مثلاً «آیفون ۱۷ پرو ۲۵۶ گیگ» یا «گیمینگ تا ۸۰ میلیون»
+            </small>
           </label>
           <label>
             برند
@@ -155,11 +168,7 @@ function Catalog({ values }: { values: URLSearchParams }) {
               <option value="0">همه، بر اساس نسخه اصلی</option>
             </select>
           </label>
-          <input
-            type="hidden"
-            name="sort"
-            value={values.get("sort") || "newest"}
-          />
+          <input type="hidden" name="sort" value={values.get("sort") || ""} />
           {invalid && (
             <p role="alert">
               حداقل قیمت باید کمتر از حداکثر قیمت یا برابر با آن باشد.
@@ -176,12 +185,14 @@ function Catalog({ values }: { values: URLSearchParams }) {
             <select
               aria-label="مرتب‌سازی"
               className="select"
-              value={values.get("sort") || "newest"}
+              value={sort}
               onChange={(e) => {
                 values.set("sort", e.target.value);
                 router.push("/market?" + values);
               }}
             >
+              <option value="relevance">مرتبط‌ترین</option>
+              {personal && <option value="personal">مطابق سلیقهٔ من</option>}
               <option value="newest">جدیدترین</option>
               <option value="price">ارزان‌ترین</option>
               <option value="-price">گران‌ترین</option>
@@ -189,6 +200,12 @@ function Catalog({ values }: { values: URLSearchParams }) {
               <option value="battery">باتری بهتر</option>
             </select>
           </div>
+          {sort === "personal" && (
+            <p className="subtle">
+              ابتدا مدل و کاربرد درخواستی، سپس امتیاز تطابق با ترجیحات حساب شما.
+              فیلترهای قیمت همین صفحه اعمال می‌شوند.
+            </p>
+          )}
           {!verified && (
             <p className="muted">
               قیمت‌های نسخه اصلی ممکن است قدیمی یا نمونه باشند. قیمت‌های معتبر

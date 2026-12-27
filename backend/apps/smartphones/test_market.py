@@ -169,3 +169,95 @@ class MarketTests(APITestCase):
             self.assertEqual(public_catalog({}, build)["X-Catalog-Cache"], "MISS")
             db.get.side_effect = ConnectionError()
             self.assertEqual(public_catalog({}, build).data, {"data": []})
+
+    def test_exact_persian_variant_and_budget(self):
+        self.sync()
+        path = "/api/smartphones/"
+
+        def find(q, **params):
+            return self.client.get(
+                path, {"q": q, "available_only": 1, **params}
+            ).json()["data"]
+
+        for q in [
+            "آیفون ۱۷ پرو ۵۱۲ گیگ",
+            "Apple iphone17 pro RAM16 512GB",
+            "iPhone A19 16GB RAM 512GB",
+            "اپل آيفون ١٧ رم ١٦ حافظه ٥١٢",
+        ]:
+            (row,) = find(q)
+            self.assertEqual(
+                (row["ram_gb"], row["storage_gb"], row["latest_price"]), (16, 512, 150)
+            )
+        self.assertEqual(find("آیفون ۱۷ رم ۱۲ ۵۱۲ گیگ"), [])
+        self.assertEqual(find("آیفون ۱۷ ۵۱۲ گیگ", max_price=100), [])
+        self.assertEqual(find("آیفون ۷"), [])
+        self.assertEqual(find("آیفون ۱۷ ۲۵۶ گیگ", min_storage=512), [])
+        self.assertEqual(self.client.get(path, {"q": "رم ۸ رم ۱۲"}).status_code, 400)
+
+    def test_personal_search_is_private_and_respects_intent(self):
+        from apps.users.models import UserPreference
+        from .services import record_check
+
+        self.sync()
+        other = Smartphone.objects.get(name="Galaxy S25 Ultra")
+        record_check(
+            other,
+            "zoomit",
+            "available",
+            amount=100,
+            url="https://www.zoomit.ir/product/x/",
+        )
+        Smartphone.objects.filter(pk=self.phone.pk).update(
+            camera_score=95, battery_score=10
+        )
+        Smartphone.objects.filter(pk=other.pk).update(camera_score=20, battery_score=90)
+        url = "/api/smartphones/?available_only=1&sort=personal"
+        self.assertEqual(self.client.get(url).status_code, 401)
+        for user, camera, expected in [(self.a, 100, self.phone), (self.b, 0, other)]:
+            UserPreference.objects.create(
+                user=user,
+                camera_weight=camera,
+                battery_weight=100 - camera,
+                performance_weight=0,
+                display_weight=0,
+            )
+            client = APIClient()
+            client.force_login(user)
+            with patch("apps.smartphones.views.public_catalog") as cache:
+                response = client.get(url)
+                cache.assert_not_called()
+            self.assertIn("no-store", response["Cache-Control"])
+            self.assertEqual(response.json()["data"][0]["id"], expected.pk)
+            self.assertEqual(
+                client.get(url + "&q=عکاسی").json()["data"][0]["id"], self.phone.pk
+            )
+
+    def test_search_intent_and_rank_one(self):
+        path = "/api/smartphones/"
+        for query, name in [
+            ("سامسونگ گلکسی اس۲۵ اولترا", "Galaxy S25 Ultra"),
+            ("آیفون۱۷پرو", "iPhone 17 Pro"),
+            ("گوگل پیکسل ۱۰ پرو", "Pixel 10 Pro"),
+            ("شیائومی ۱۵ پرو", "Xiaomi 15 Pro"),
+            ("وان پلاس ۱۳", "OnePlus 13"),
+        ]:
+            with self.subTest(query=query):
+                rows = self.client.get(path, {"q": query}).json()["data"]
+                self.assertEqual(rows[0]["name"], name)
+        from .search import CatalogFilters
+
+        filters = CatalogFilters(data={"q": "گوشی گیمینگ تا ۸۰٫۵ میلیون تومان"})
+        self.assertTrue(filters.is_valid())
+        self.assertEqual(filters.validated_data["max_price"], 80500000)
+        results = self.client.get(
+            path, {"q": "گوشی گیمینگ تا ۸۰٫۵ میلیون تومان"}
+        ).json()["data"]
+        self.assertTrue(results)
+        self.assertTrue(all(p["latest_price"] <= 80500000 for p in results))
+        self.assertEqual(
+            self.client.get(path, {"q": "گیمینگ تا ۸۰ میلیون", "max_price": 1}).json()[
+                "data"
+            ],
+            [],
+        )
