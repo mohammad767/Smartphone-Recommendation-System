@@ -303,3 +303,49 @@ class PersonalizationTests(APITestCase):
         samples = LearningProfile.objects.get(user=self.a).priorities
         self.assertEqual(len(samples), 20)
         self.assertAlmostEqual(samples[-1]["weights"]["display"], 22 / 122)
+
+    def test_daily_first_budget_makes_verified_prices_actionable(self):
+        # First budget button, everyday use and no brand preference.
+        body = dict(
+            max_price=60000000,
+            min_price=None,
+            preferred_brand=None,
+            performance_weight=50,
+            camera_weight=50,
+            battery_weight=50,
+            display_weight=50,
+        )
+
+        def preview():
+            return self.client.post(self.preview, body, format="json").json()
+
+        empty = preview()
+        self.assertEqual(empty["count"], 0)
+        self.assertEqual(
+            empty["empty_hint"], {"reason": "budget", "lowest_price": 80000000}
+        )
+        self.assertFalse(empty["picks"])
+        record_check(
+            self.phones[0],
+            "zoomit",
+            "available",
+            amount=60000000,
+            url="https://www.zoomit.ir/product/x/",
+        )
+        priced = preview()
+        self.assertEqual(priced["count"], 1)
+        self.assertEqual(priced["results"][0]["latest_price"], 60000000)
+        self.assertNotIn("empty_hint", priced)
+        old = timezone.now() - timedelta(hours=25)
+        PriceCheck.objects.update(checked_at=old)
+        VariantOffer.objects.update(checked_at=old)
+        stale = preview()
+        self.assertEqual(
+            stale["empty_hint"], {"reason": "no_fresh_prices", "lowest_price": None}
+        )
+        self.assertFalse(stale["results"])
+        self.assertFalse(stale["picks"])
+        body["max_price"] = None
+        self.assertEqual(preview()["empty_hint"]["reason"], "no_fresh_prices")
+        Smartphone.objects.all().delete()
+        self.assertEqual(preview()["empty_hint"]["reason"], "empty_catalog")

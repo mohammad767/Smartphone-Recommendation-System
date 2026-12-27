@@ -107,6 +107,10 @@ export type Match = {
   feedback: number;
 };
 export type Results = {
+  empty_hint?: {
+    reason: "budget" | "no_fresh_prices" | "empty_catalog";
+    lowest_price: number | null;
+  };
   learning: {
     enabled: boolean;
     base: Record<string, number>;

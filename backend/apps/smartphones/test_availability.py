@@ -9,10 +9,32 @@ from requests import Timeout
 from . import zoomit
 from .models import PriceCheck, PriceHistory, Smartphone
 from .services import check_price
-from .tasks import refresh_prices
+from .tasks import refresh_prices, refresh_market, discover_phones
+from django.db import OperationalError
 
 
 class PriceAvailabilityTests(TestCase):
+    @patch("apps.smartphones.tasks.call_command")
+    def test_scheduled_jobs_retry_temporary_database_failure(self, command):
+        command.side_effect = [OperationalError("db unavailable"), None, None, None]
+        self.assertTrue(refresh_market.apply().successful())
+        self.assertEqual(command.call_count, 4)
+        self.assertEqual(
+            [c.kwargs["source"] for c in command.call_args_list],
+            ["zoomit", "torob", "zoomit", "torob"],
+        )
+        command.reset_mock()
+        command.side_effect = [OperationalError("db unavailable"), None]
+        self.assertTrue(discover_phones.apply().successful())
+        self.assertEqual(command.call_count, 2)
+
+    @patch(
+        "apps.smartphones.tasks.call_command", side_effect=OperationalError("offline")
+    )
+    def test_market_retry_exhausted(self, command):
+        self.assertTrue(refresh_market.apply().failed())
+        self.assertEqual(command.call_count, 8)
+
     @classmethod
     def setUpTestData(cls):
         call_command("create_smartphone_data")

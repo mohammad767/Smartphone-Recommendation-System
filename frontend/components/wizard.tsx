@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { Picks, Vote, SaveResults, LearningPanel } from "./insights";
 import { useEffect, useState } from "react";
 import {
@@ -227,6 +228,11 @@ export function Wizard() {
         economical={presets[style]?.icon === Wallet}
         value={s}
         edit={() => setStep(2)}
+        editBudget={() => setStep(0)}
+        adjustBudget={(budget) => {
+          set({ ...s, ...budget });
+          setStretch(false);
+        }}
         reset={() => {
           set(initial);
           setStretch(false);
@@ -374,10 +380,16 @@ function Matches({
   economical,
   value,
   edit,
+  editBudget,
+  adjustBudget,
   reset,
 }: {
   value: Settings;
   edit: () => void;
+  editBudget: () => void;
+  adjustBudget: (
+    budget: Partial<Pick<Settings, "min_price" | "max_price">>,
+  ) => void;
   reset: () => void;
   stretch: boolean;
   economical: boolean;
@@ -410,6 +422,10 @@ function Matches({
     getNextPageParam: (last, pages) =>
       last.next ? pages.length + 1 : undefined,
   });
+  const hint = q.data?.pages[0].empty_hint;
+  const floor = hint?.lowest_price;
+  const noPrices = hint?.reason === "no_fresh_prices";
+  const emptyCatalog = hint?.reason === "empty_catalog";
   return (
     <>
       <div className="between flex-wrap mb-5">
@@ -455,8 +471,49 @@ function Matches({
       ) : q.isError ? (
         <Retry retry={q.refetch} />
       ) : !q.data.pages[0].count ? (
-        <Empty text="در این بازه قیمت تأییدشده‌ای پیدا نشد.">
-          <Button onClick={reset}>تغییر بودجه</Button>
+        <Empty
+          text={
+            emptyCatalog
+              ? "هنوز گوشی‌ای در فهرست بازار ثبت نشده است."
+              : noPrices
+                ? "در ۲۴ ساعت گذشته برای هیچ گوشی قیمت معتبری تأیید نشده است. تغییر بودجه کمکی نمی‌کند."
+                : "در این بازه قیمت تأییدشده‌ای پیدا نشد."
+          }
+        >
+          {noPrices || emptyCatalog ? (
+            <>
+              <Button disabled={q.isFetching} onClick={() => q.refetch()}>
+                {q.isFetching ? "در حال بررسی…" : "بررسی دوباره"}
+              </Button>
+              {noPrices && (
+                <Link href="/market?available_only=0">
+                  مشاهدهٔ مشخصات همهٔ مدل‌ها بدون تضمین قیمت روز
+                </Link>
+              )}
+            </>
+          ) : (
+            <>
+              {floor != null &&
+              value.max_price != null &&
+              floor > value.max_price ? (
+                <>
+                  <p>ارزان‌ترین گزینهٔ تأییدشده {num(floor)} تومان است.</p>
+                  <Button onClick={() => adjustBudget({ max_price: floor })}>
+                    افزایش سقف به {num(floor)} تومان
+                  </Button>
+                </>
+              ) : floor != null &&
+                value.min_price != null &&
+                floor < value.min_price ? (
+                <Button onClick={() => adjustBudget({ min_price: null })}>
+                  نمایش گزینه‌های ارزان‌تر با حذف حداقل قیمت
+                </Button>
+              ) : null}
+              <Button variant="outline" onClick={editBudget}>
+                تغییر بودجه
+              </Button>
+            </>
+          )}
         </Empty>
       ) : (
         <>

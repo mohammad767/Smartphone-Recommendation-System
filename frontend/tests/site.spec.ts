@@ -279,3 +279,33 @@ test("captcha, localized digits and server retry countdown", async ({
   await expect(submit).toBeEnabled();
   expect(requests).toEqual(2);
 });
+
+test("everyday first budget distinguishes unavailable prices and keeps priorities", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/recommend");
+  await button(page, "تا ۶۰ میلیون").click();
+  await button(page, "مرحله بعد").click();
+  await button(page, "استفاده روزمره").click();
+  await button(page, "مرحله بعد").click();
+  await button(page, "نمایش پیشنهادها").click();
+  // Only the 100M fixture has a verified offer. Don't change the budget silently.
+  await expect(page.getByText(/ارزان‌ترین گزینهٔ تأییدشده/)).toBeVisible();
+  await expect(page.locator(".product")).toHaveCount(0);
+  await fits(page);
+  await button(page, "تغییر بودجه").click();
+  await expect(button(page, "تا ۶۰ میلیون")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await button(page, "مرحله بعد").click();
+  await expect(button(page, "استفاده روزمره")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await button(page, "مرحله بعد").click();
+  await button(page, "نمایش پیشنهادها").click();
+  await page.getByRole("button", { name: /افزایش سقف به/ }).click();
+  await expect(page.locator(".product h3").first()).toHaveText("iPhone 17 Pro");
+});

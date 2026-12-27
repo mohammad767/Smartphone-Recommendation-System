@@ -17,6 +17,7 @@ from django.shortcuts import get_object_or_404
 from rest_framework.authentication import SessionAuthentication
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from .engine import report
+from .price_filter import empty_market_hint
 from .models import Feedback, LearningProfile, SavedSearch
 from .serializers import (
     FeedbackSerializer,
@@ -112,6 +113,12 @@ class RecommendationAPIView(APIView):
         )
         response.data["learning"] = profile.summary
         response.data["weights"] = weights
+        if (
+            not results
+            and query.get("available_only") == "1"
+            and query.get("sourced_only") != "1"
+        ):
+            response.data["empty_hint"] = empty_market_hint(preference)
         return response
 
 

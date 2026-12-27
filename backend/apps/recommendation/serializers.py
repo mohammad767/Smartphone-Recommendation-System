@@ -32,7 +32,15 @@ class LearningSummarySerializer(LearningSettingsSerializer):
     favorites = serializers.IntegerField()
 
 
+class EmptyMarketHintSerializer(serializers.Serializer):
+    reason = serializers.ChoiceField(
+        choices=["budget", "no_fresh_prices", "empty_catalog"]
+    )
+    lowest_price = serializers.IntegerField(allow_null=True)
+
+
 class RecommendationPageSerializer(serializers.Serializer):
+    empty_hint = EmptyMarketHintSerializer(required=False)
     count = serializers.IntegerField()
     next = serializers.URLField(allow_null=True)
     previous = serializers.URLField(allow_null=True)
