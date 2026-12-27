@@ -29,6 +29,11 @@ def market_schedule():
 
 app.conf.beat_schedule = {
     **market_schedule(),
+    "price-emails": {
+        "task": "apps.smartphones.tasks.deliver_price_emails",
+        "schedule": timedelta(minutes=2),
+        "options": {"expires": 600},
+    },
     "train-hybrid": {
         "task": "apps.recommendation.tasks.train_hybrid",
         "schedule": timedelta(days=1),

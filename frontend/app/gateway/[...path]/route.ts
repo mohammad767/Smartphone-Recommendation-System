@@ -5,7 +5,7 @@ type Context = { params: Promise<{ path: string[] }> };
 const routes: [RegExp, string[]][] = [
   [/^api\/recommendations\/behavior$/, ["GET", "POST", "PUT", "DELETE"]],
   [
-    /^api\/(smartphones(\/(compare|\d+(\/similar)?))?|alerts|favorites|variants\/\d+\/history|brands)$/,
+    /^api\/(smartphones(\/(compare|budget-picks|\d+(\/similar)?))?|alerts|favorites|variants\/\d+\/(history|advice)|brands)$/,
     ["GET"],
   ],
   [/^api\/alerts\/\d+$/, ["PUT", "PATCH", "DELETE"]],

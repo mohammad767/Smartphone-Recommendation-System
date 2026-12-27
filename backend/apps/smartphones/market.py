@@ -22,6 +22,7 @@ from .models import (
     Smartphone,
 )
 from .serializers import CatalogSerializer
+from .alert_email import eligible, configured
 from apps.recommendation.behavior import record
 from apps.recommendation.models import Interaction
 
@@ -148,7 +149,15 @@ class FavoriteToggle(PersonalView):
 class NotificationSerializer(serializers.ModelSerializer):
     class Meta:
         model = PriceNotification
-        fields = ["price", "source", "source_url", "sent_at", "read"]
+        fields = [
+            "price",
+            "source",
+            "source_url",
+            "sent_at",
+            "read",
+            "email_status",
+            "email_sent_at",
+        ]
 
 
 class AlertSerializer(serializers.ModelSerializer):
@@ -165,12 +174,14 @@ class AlertSerializer(serializers.ModelSerializer):
             "ram_gb",
             "storage_gb",
             "target_price",
+            "email_enabled",
             "created_at",
             "notification",
         ]
 
 
 class TargetSerializer(serializers.Serializer):
+    email_enabled = serializers.BooleanField(required=False)
     target_price = serializers.IntegerField(min_value=1, max_value=10**15)
 
 
@@ -196,11 +207,23 @@ class AlertDetail(PersonalView):
         data.is_valid(raise_exception=True)
         variant = get_object_or_404(PhoneVariant.objects.select_for_update(), pk=pk)
         target = data.validated_data["target_price"]
+        email = data.validated_data.get("email_enabled")
+        if email and not eligible(request.user):
+            return Response({"detail": "Verified email login required."}, status=400)
+        if email and not configured():
+            return Response({"detail": "Email unavailable."}, status=503)
         alert, created = PriceAlert.objects.select_for_update().get_or_create(
             user=request.user, variant=variant, defaults={"target_price": target}
         )
         if created:
             record(request, "alert", [variant.smartphone_id])
+        if email is not None and email != alert.email_enabled:
+            alert.email_enabled = email
+            alert.save(update_fields=["email_enabled"])
+            if not email:
+                PriceNotification.objects.filter(
+                    alert=alert, email_status="pending"
+                ).update(email_status="cancelled", next_attempt=None)
         if alert.target_price != target:
             PriceNotification.objects.filter(alert=alert).delete()
             alert.target_price = target

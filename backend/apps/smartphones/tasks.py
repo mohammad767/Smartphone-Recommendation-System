@@ -69,3 +69,10 @@ def refresh_market(self, *, zoomit_ids=None, torob=True, zoomit_failed=False):
 )
 def discover_phones():
     call_command("import_smartphones", live=True, include_newest=True, apply=True)
+
+
+@shared_task(ignore_result=True)
+def deliver_price_emails():
+    from .alert_email import dispatch
+
+    return dispatch()

@@ -68,12 +68,21 @@ export type User = {
 };
 export type Session = { csrf: string; user: User | null };
 export type Alert = {
+  email_enabled: boolean;
   phone: string;
   variant_id: number;
   ram_gb: number;
   storage_gb: number;
   target_price: number;
   notification: null | {
+    email_status:
+      | "off"
+      | "pending"
+      | "sending"
+      | "sent"
+      | "failed"
+      | "uncertain"
+      | "cancelled";
     price: number;
     source: string;
     sent_at: string;

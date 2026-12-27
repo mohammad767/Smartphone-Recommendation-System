@@ -548,13 +548,13 @@ function AlertItem({ alert: a }: { alert: Alert }) {
   const { data: s } = useSession(),
     client = useQueryClient();
   const n = a.notification;
-  async function update(method: string, target?: number) {
+  async function update(method: string, target?: number, email?: boolean) {
     setBusy(true);
     try {
       await api(
         "api/alerts/" + a.variant_id,
         method,
-        target ? { target_price: target } : undefined,
+        target ? { target_price: target, email_enabled: email } : undefined,
         s?.csrf,
       );
       await client.invalidateQueries({ queryKey: ["private", "alerts"] });
@@ -575,6 +575,22 @@ function AlertItem({ alert: a }: { alert: Alert }) {
         </span>
       </div>
       <small>{memory(a)}</small>
+      {a.email_enabled && (
+        <small>
+          هشدار ایمیلی ·{" "}
+          {n
+            ? {
+                off: "برای هشدار بعدی",
+                pending: "در صف ارسال",
+                sending: "در حال ارسال",
+                sent: "تحویل به سرویس ایمیل",
+                failed: "ارسال ناموفق",
+                uncertain: "وضعیت ارسال نامشخص",
+                cancelled: "لغو شد",
+              }[n.email_status]
+            : "فعال"}
+        </small>
+      )}
       <div className="between">
         هدف شما <Price price={a.target_price} />
       </div>
@@ -596,7 +612,8 @@ function AlertItem({ alert: a }: { alert: Alert }) {
           className="fields"
           onSubmit={(e) => {
             e.preventDefault();
-            update("PUT", Number(new FormData(e.currentTarget).get("target")));
+            const fields = new FormData(e.currentTarget);
+            update("PUT", Number(fields.get("target")), fields.has("email"));
           }}
         >
           <label>
@@ -609,6 +626,16 @@ function AlertItem({ alert: a }: { alert: Alert }) {
               defaultValue={a.target_price}
             />
           </label>
+          {s?.user?.email && !s.user.phone && (
+            <label className="check">
+              <input
+                type="checkbox"
+                name="email"
+                defaultChecked={a.email_enabled}
+              />{" "}
+              ارسال به ایمیل ورود
+            </label>
+          )}
           <Button disabled={busy}>ذخیره</Button>
         </form>
       )}

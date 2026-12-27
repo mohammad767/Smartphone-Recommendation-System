@@ -1,5 +1,6 @@
 "use client";
 import { useObservation } from "./behavior";
+import { PriceAdvice } from "./buying";
 import { useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -49,13 +50,14 @@ function Watch({ id, link }: { id: number; link: string }) {
           className="fields"
           onSubmit={async (e) => {
             e.preventDefault();
-            const value = Number(new FormData(e.currentTarget).get("target"));
+            const fields = new FormData(e.currentTarget);
+            const value = Number(fields.get("target"));
             setBusy(true);
             try {
               await api(
                 "api/alerts/" + id,
                 "PUT",
-                { target_price: value },
+                { target_price: value, email_enabled: fields.has("email") },
                 s.csrf,
               );
               await client.invalidateQueries({
@@ -82,7 +84,20 @@ function Watch({ id, link }: { id: number; link: string }) {
               defaultValue={active?.target_price}
             />
           </label>
-          <Button disabled={busy}>{active ? "ویرایش هدف" : "ثبت هشدار"}</Button>
+          {s.user.email && !s.user.phone && (
+            <label className="check">
+              <input
+                key={String(active?.email_enabled)}
+                type="checkbox"
+                name="email"
+                defaultChecked={active?.email_enabled}
+              />{" "}
+              ارسال به ایمیل ورود
+            </label>
+          )}
+          <Button disabled={busy || alerts.isLoading}>
+            {active ? "ویرایش هدف" : "ثبت هشدار"}
+          </Button>
           <small>
             اولین بررسی موفق در قیمت هدف یا کمتر، یک اعلان داخل حساب ایجاد
             می‌کند.
@@ -107,11 +122,19 @@ export function Product({ p, original }: { p: Detail; original?: Variant }) {
   const photos = p.details?.photos || [];
   const attrs = p.details;
 
+  const unavailable = !v?.offers.length;
+  const [cap, setCap] = useState<number | null>(null);
+  const alternate = p.variants
+    .filter((x) => x.offers.length)
+    .sort((a, b) => a.offers[0].price - b.offers[0].price)[0];
   const similar = useQuery({
-    queryKey: ["similar", p.id],
+    queryKey: ["similar", p.id, cap],
     queryFn: () =>
       data<Phone[]>(
-        "api/smartphones/" + p.id + "/similar?limit=4&available_only=1",
+        "api/smartphones/" +
+          p.id +
+          "/similar?limit=4&available_only=1" +
+          (cap ? "&max_price=" + cap : ""),
       ),
   });
   const specs = [
@@ -253,9 +276,24 @@ export function Product({ p, original }: { p: Detail; original?: Variant }) {
               )}
             </>
           ) : (
-            <p className="muted">
-              این نسخه قیمت تأییدشده ندارد. نسخه‌های دیگر را بررسی کنید.
-            </p>
+            <div className="stack">
+              <p className="muted">این نسخه قیمت تأییدشده ندارد.</p>
+              {alternate && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setV(alternate);
+                    setExpanded(false);
+                    window.history.replaceState(null, "", url(alternate));
+                  }}
+                >
+                  {memory(alternate)} · {num(alternate.offers[0].price)} تومان
+                </Button>
+              )}
+              <Link className="text-accent" href="#alternatives">
+                دیدن جایگزین‌های موجود
+              </Link>
+            </div>
           )}
         </div>
       </article>
@@ -289,12 +327,35 @@ export function Product({ p, original }: { p: Detail; original?: Variant }) {
         {v && (
           <div className="panel stack" key={v.id}>
             <HistoryChart id={v.id} />
+            <PriceAdvice id={v.id} />
             <Watch id={v.id} link={url(v)} />
           </div>
         )}
       </div>
       <div className="section-head">
-        <h2>گوشی‌های مشابه</h2>
+        <h2 id="alternatives">
+          {unavailable ? "جایگزین‌های موجود" : "گوشی‌های مشابه"}
+        </h2>
+        <form
+          className="row flex-wrap"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setCap(
+              Number(new FormData(event.currentTarget).get("cap")) || null,
+            );
+          }}
+        >
+          <input
+            type="number"
+            className="input"
+            min={1}
+            max={1e15}
+            name="cap"
+            aria-label="سقف بودجهٔ جایگزین‌ها"
+            placeholder="حداکثر قیمت به تومان"
+          />
+          <Button variant="outline">اعمال سقف قیمت</Button>
+        </form>
       </div>
       {similar.isLoading ? (
         <Loading />

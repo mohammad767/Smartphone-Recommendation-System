@@ -70,6 +70,7 @@ test("mobile recommendation, theme and persisted comparison", async ({
   await expect(page.locator("thead th")).toHaveCount(3);
   await page.reload();
   await expect(page.locator("thead th")).toHaveCount(3);
+  await expect(page.getByText("مزیت و ضعف با اولویت شما")).toBeVisible();
   await expect(page.locator(".comparison")).toContainText("۱۰۰٬۰۰۰٬۰۰۰");
   await page.getByLabel("فقط تفاوت‌ها").check();
   await fits(page);
@@ -147,6 +148,7 @@ test("gateway limits routes, methods and session changes", async ({
 test("email registration, saved results, feedback and repeat login", async ({
   page,
 }) => {
+  test.setTimeout(60000);
   test.skip(
     !process.env.TEST_MAILBOX,
     "Requires isolated Django email fixture",
@@ -228,6 +230,20 @@ test("email registration, saved results, feedback and repeat login", async ({
   page.once("dialog", (dialog) => dialog.accept());
   await button(page, "پاک کردن تاریخچه").click();
   await expect(page.locator(".rec-history")).toHaveCount(0);
+  await page.goto("/market");
+  await page.locator(".product-link").first().click();
+  const emailAlert = page.getByLabel("ارسال به ایمیل ورود");
+  await expect(emailAlert).not.toBeChecked();
+  await emailAlert.check();
+  await page.getByPlaceholder("قیمت دلخواه").fill("95000000");
+  await button(page, "ثبت هشدار").click();
+  await expect(button(page, "ویرایش هدف")).toBeVisible();
+  await page.goto("/alerts");
+  await expect(page.getByText(/هشدار ایمیلی/)).toBeVisible();
+  await button(page, "ویرایش").click();
+  await page.getByLabel("ارسال به ایمیل ورود").uncheck();
+  await button(page, "ذخیره").click();
+  await expect(page.getByText(/هشدار ایمیلی/)).toHaveCount(0);
 });
 
 test("email expiration and resend timer", async ({ page }) => {
@@ -387,4 +403,33 @@ test("unfinished sync recovers with the same budget and no page reload", async (
   await expect(page.getByText("پیشنهاد بر اساس مشخصات")).toHaveCount(0);
   await page.clock.fastForward(61000);
   expect(requests).toEqual(2);
+});
+
+test("budget bands, source advice and verified substitutes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/");
+  const bands = page.getByRole("region", { name: "انتخاب بر اساس بودجه" });
+  await expect(bands.locator(".product")).toHaveCount(2);
+  await expect(bands.getByText(/در این بازه فعلاً/)).toHaveCount(2);
+  await fits(page);
+  await bands.locator(".product-link").first().click();
+  await expect(
+    page.getByText("برای تشخیص روند هنوز داده کافی نیست"),
+  ).toBeVisible();
+  await page.goto("/market?available_only=0");
+  await page
+    .locator(".product-link")
+    .filter({ hasText: "Galaxy S25 Ultra" })
+    .first()
+    .click();
+  await expect(
+    page.getByText("جایگزین‌های موجود", { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".product h3").first()).toHaveText("iPhone 17 Pro");
+  await page.getByLabel("سقف بودجهٔ جایگزین‌ها").fill("60000000");
+  await button(page, "اعمال سقف قیمت").click();
+  await expect(page.locator(".empty")).toBeVisible();
+  await fits(page);
 });

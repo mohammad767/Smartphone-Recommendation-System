@@ -1,4 +1,5 @@
 "use client";
+import { BudgetPicks } from "./buying";
 import { useState } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
@@ -187,6 +188,7 @@ export function Home() {
           <Grid items={sorted.slice(0, 4)} verified={!fallback} />
         )}
       </section>
+      <BudgetPicks />
       <div className="feature-grid">
         {features.map((f) => (
           <Link href={f.href} className="feature" key={f.title}>

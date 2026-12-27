@@ -18,7 +18,14 @@ def observe(variant, source, price, url):
     )
     PriceNotification.objects.bulk_create(
         [
-            PriceNotification(alert=alert, price=price, source=source, source_url=url)
+            PriceNotification(
+                alert=alert,
+                price=price,
+                source=source,
+                source_url=url,
+                email_status="pending" if alert.email_enabled else "off",
+                next_attempt=timezone.now() if alert.email_enabled else None,
+            )
             for alert in alerts
         ]
     )

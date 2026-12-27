@@ -356,6 +356,7 @@ class PricePoint(models.Model):
 
 
 class PriceAlert(models.Model):
+    email_enabled = models.BooleanField(default=False)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     variant = models.ForeignKey(PhoneVariant, on_delete=models.CASCADE)
     target_price = models.PositiveBigIntegerField()
@@ -373,6 +374,10 @@ class PriceAlert(models.Model):
 
 
 class PriceNotification(models.Model):
+    email_status = models.CharField(max_length=16, default="off")
+    email_attempts = models.PositiveSmallIntegerField(default=0)
+    email_sent_at = models.DateTimeField(null=True)
+    next_attempt = models.DateTimeField(null=True, db_index=True)
     alert = models.OneToOneField(
         PriceAlert, on_delete=models.CASCADE, related_name="notification"
     )

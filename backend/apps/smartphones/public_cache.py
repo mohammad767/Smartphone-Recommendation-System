@@ -50,6 +50,10 @@ def public_catalog(filters, build):
     if filters.get("available_only"):
         cutoff = timezone.now() - timedelta(days=1)
         for row in data["data"]:
+            if filters.get("budget_picks"):
+                row = row["phone"]
+                if not row:
+                    continue
             checked = datetime.fromisoformat(
                 row["price_check"]["checked_at"].replace("Z", "+00:00")
             )

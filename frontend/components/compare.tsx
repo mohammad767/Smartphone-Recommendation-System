@@ -72,6 +72,68 @@ export function Compare() {
       ? (scores[i] * 1000000) / p.verified_primary_price
       : null,
   );
+  const criteria = ["دوربین", "عملکرد", "باتری", "نمایشگر"];
+  const values = rows.map((p) => [
+    p.camera_score,
+    p.performance_score,
+    p.battery_score,
+    p.display_score,
+  ]);
+  const tradeoffs = rows.map((p, i) => {
+    const gaps = criteria
+      .flatMap((label, k) => {
+        const score = values[i][k];
+        const others = values
+          .filter((_, index) => index !== i)
+          .map((r) => r[k])
+          .filter((n): n is number => n != null);
+        if (score == null || !others.length || !factors[k]) return [];
+        const delta = score - others.reduce((a, b) => a + b, 0) / others.length;
+        return [{ label, delta, impact: delta * factors[k] }];
+      })
+      .sort((a, b) => b.impact - a.impact);
+    const strong = gaps[0],
+      weak = gaps.at(-1);
+    const price = p.verified_primary_price;
+    const otherPrices = rows
+      .filter((r) => r.id !== p.id)
+      .map((r) => r.verified_primary_price)
+      .filter((n): n is number => n !== null);
+    const difference =
+      price && otherPrices.length ? price - Math.min(...otherPrices) : null;
+    return (
+      <li key={p.id}>
+        <bdi>{p.name}</bdi>
+        {strong?.delta > 0 && (
+          <span>
+            {" "}
+            · مزیت در {strong.label} با {num(strong.delta)} امتیاز بیشتر
+          </span>
+        )}
+        {weak && weak.delta < 0 && (
+          <span>
+            {" "}
+            · ضعف در {weak.label} با {num(-weak.delta)} امتیاز کمتر
+          </span>
+        )}
+        {strong && weak && strong.delta === 0 && weak.delta === 0 && (
+          <span> · امتیازهای برابر</span>
+        )}
+        {difference !== null && (
+          <span>
+            {" "}
+            ·{" "}
+            {difference === 0
+              ? "هم‌قیمت"
+              : num(Math.abs(difference)) +
+                " تومان " +
+                (difference > 0 ? "گران‌تر" : "ارزان‌تر")}{" "}
+            از ارزان‌ترین رقیب دارای قیمت
+          </span>
+        )}
+      </li>
+    );
+  });
   const winners = rows.filter((_, i) => scores[i] === Math.max(...scores));
   const prices = utility.filter((v): v is number => v !== null);
   const topValue = rows.filter((_, i) => utility[i] === Math.max(...prices));
@@ -170,6 +232,12 @@ export function Compare() {
               <bdi>{topValue.map((p) => p.name).join("، ")}</bdi>
             </p>
           )}
+          <h3>مزیت و ضعف با اولویت شما</h3>
+          <small>
+            اختلاف امتیاز هر معیار با میانگین سایر گوشی‌های انتخابی سنجیده
+            می‌شود. وزن معیارها تعیین می‌کند کدام اختلاف مهم‌تر است.
+          </small>
+          <ul className="stack">{tradeoffs}</ul>
           <small>
             این مقایسه برای نسخهٔ اصلی و بدون محدودیت بودجه است. فقط قیمت
             تأییدشده در مقایسهٔ ارزش خرید لحاظ می‌شود.

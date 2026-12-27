@@ -4,7 +4,7 @@ x-price-process: &price-process
   pull_policy: never
   user: "1000:1000"
   restart: unless-stopped
-  environment:
+  environment: &price-environment
     DB_NAME: ${DB_NAME}
     DB_USER: ${DB_USER}
     DB_PASSWORD: ${DB_PASSWORD}
@@ -83,6 +83,15 @@ services:
       retries: 10
   price-worker:
     <<: *price-process
+    environment:
+      <<: *price-environment
+      EMAIL_HOST: ${EMAIL_HOST:-}
+      EMAIL_PORT: ${EMAIL_PORT:-587}
+      EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+      EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
+      EMAIL_USE_TLS: ${EMAIL_USE_TLS:-1}
+      EMAIL_USE_SSL: ${EMAIL_USE_SSL:-0}
+      DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-}
     command: celery -A config.celery:app worker --loglevel=INFO --concurrency=1
   price-beat:
     <<: *price-process
