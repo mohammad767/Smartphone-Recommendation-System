@@ -27,3 +27,11 @@ class SavedSearch(models.Model):
 
     class Meta:
         ordering = ["-pk"]
+
+
+class LearningProfile(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    enabled = models.BooleanField(default=True)
+    reset_at = models.DateTimeField(null=True)
+    # Last 20 explicit changes to priority ratios. No browsing or price history.
+    priorities = models.JSONField(default=list)

@@ -1,3 +1,6 @@
+from django.db import transaction
+from django.utils import timezone
+from .learning import learn
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from config.api_docs import available
 from drf_spectacular.utils import OpenApiParameter
@@ -14,8 +17,12 @@ from django.shortcuts import get_object_or_404
 from rest_framework.authentication import SessionAuthentication
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from .engine import report
-from .models import Feedback, SavedSearch
-from .serializers import FeedbackSerializer, SavedSearchSerializer
+from .models import Feedback, LearningProfile, SavedSearch
+from .serializers import (
+    FeedbackSerializer,
+    LearningSettingsSerializer,
+    SavedSearchSerializer,
+)
 from apps.users.models import UserPreference
 from apps.users.serializers import UserPreferenceWriteSerializer
 from .scoring import calculate_and_save_scores_bulk
@@ -82,12 +89,15 @@ class RecommendationAPIView(APIView):
         }
         if ranking not in fields:
             return Response({"detail": "Invalid ranking."}, status=400)
+        profile = learn(
+            preference, request.user if request.user.is_authenticated else None
+        )
         results, picks, weights = report(
             preference,
             available_only=query.get("available_only") == "1",
             sourced_only=query.get("sourced_only") == "1",
             stretch=query.get("stretch") == "1",
-            user=request.user if request.user.is_authenticated else None,
+            profile=profile,
         )
         results.sort(key=lambda r: r[fields[ranking]], reverse=True)
         paginator = RecommendationPagination()
@@ -100,6 +110,7 @@ class RecommendationAPIView(APIView):
             if paginator.page.number == 1
             else {}
         )
+        response.data["learning"] = profile.summary
         response.data["weights"] = weights
         return response
 
@@ -184,4 +195,31 @@ class HistoryAPI(PrivateAPI):
     @extend_schema(responses={204: None})
     def delete(self, request):
         SavedSearch.objects.filter(user=request.user).delete()
+        return Response(status=204)
+
+
+class LearningAPI(PrivateAPI):
+    @extend_schema(
+        request=LearningSettingsSerializer, responses=LearningSettingsSerializer
+    )
+    @transaction.atomic
+    def put(self, request):
+        serializer = LearningSettingsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        profile, _ = LearningProfile.objects.select_for_update().get_or_create(
+            user=request.user
+        )
+        profile.enabled = serializer.validated_data["enabled"]
+        profile.save(update_fields=["enabled"])
+        return Response({"enabled": profile.enabled})
+
+    @extend_schema(request=None, responses={204: None})
+    @transaction.atomic
+    def delete(self, request):
+        profile, _ = LearningProfile.objects.select_for_update().get_or_create(
+            user=request.user
+        )
+        profile.reset_at = timezone.now()
+        profile.priorities = []
+        profile.save(update_fields=["reset_at", "priorities"])
         return Response(status=204)

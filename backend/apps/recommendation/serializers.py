@@ -20,12 +20,25 @@ class RecommendationSerializer(serializers.Serializer):
     caveats = serializers.ListField(child=serializers.CharField())
 
 
+class LearningSettingsSerializer(serializers.Serializer):
+    enabled = serializers.BooleanField()
+
+
+class LearningSummarySerializer(LearningSettingsSerializer):
+    base = serializers.DictField(child=serializers.FloatField())
+    preferences = serializers.IntegerField()
+    searches = serializers.IntegerField()
+    votes = serializers.IntegerField()
+    favorites = serializers.IntegerField()
+
+
 class RecommendationPageSerializer(serializers.Serializer):
     count = serializers.IntegerField()
     next = serializers.URLField(allow_null=True)
     previous = serializers.URLField(allow_null=True)
     results = RecommendationSerializer(many=True)
 
+    learning = LearningSummarySerializer()
     weights = serializers.DictField(child=serializers.FloatField())
     picks = serializers.DictField(child=RecommendationSerializer())
 

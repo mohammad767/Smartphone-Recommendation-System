@@ -171,8 +171,25 @@ test("email registration, saved results, feedback and repeat login", async ({
     "aria-pressed",
     "true",
   );
+  await page.getByText("پیشنهادها چطور شخصی شدند؟").click();
+  await expect(page.getByText(/۱ رأی/)).toBeVisible();
+  await fits(page);
+  await button(page, "فقط انتخاب فعلی").click();
+  await expect(button(page, "مناسب من")).toHaveCount(0);
+  await button(page, "فعال کردن شخصی‌سازی").click();
+  await expect(button(page, "مناسب من").first()).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await button(page, "ذخیره بهترین تطابق‌ها").click();
   await expect(page.getByText(/تا پنج مدل با بالاترین تطابق/)).toBeVisible();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByText("پیشنهادها چطور شخصی شدند؟").click();
+  await button(page, "پاک کردن اثر سابقه").click();
+  await expect(button(page, "مناسب من").first()).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
   await fits(page);
   await page.goto("/account");
   await button(page, "خروج از حساب").click();

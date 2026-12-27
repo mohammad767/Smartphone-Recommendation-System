@@ -1,3 +1,5 @@
+from django.db import transaction
+from apps.recommendation.learning import remember, priorities
 from rest_framework.authentication import SessionAuthentication
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from drf_spectacular.utils import extend_schema, extend_schema_view
@@ -34,6 +36,7 @@ class UserPreferenceAPIView(APIView):
         serializer = UserPreferenceReadSerializer(preference)
         return Response({"data": serializer.data}, status=status.HTTP_200_OK)
 
+    @transaction.atomic
     def post(self, request):
         user = request.user
         serializer = UserPreferenceWriteSerializer(data=request.data)
@@ -45,22 +48,27 @@ class UserPreferenceAPIView(APIView):
                 return Response(
                     {"errors": "Preferences already exist. Use PATCH."}, status=409
                 )
+            remember(preference)
             read_serializer = UserPreferenceReadSerializer(preference)
             return Response({"data": read_serializer.data}, status=status.HTTP_200_OK)
         return Response(
             {"errors": serializer.errors}, status=status.HTTP_400_BAD_REQUEST
         )
 
+    @transaction.atomic
     def patch(self, request):
         preference = get_object_or_404(
-            UserPreference.objects.select_related("preferred_brand"), user=request.user
+            UserPreference.objects.select_for_update(), user=request.user
         )
         serializer = UserPreferenceWriteSerializer(
             preference, data=request.data, partial=True
         )
         if serializer.is_valid():
-            new_preferenc = serializer.save()
-            read_serializer = UserPreferenceReadSerializer(new_preferenc)
+            before = priorities(preference)
+            preference = serializer.save()
+            if priorities(preference) != before:
+                remember(preference)
+            read_serializer = UserPreferenceReadSerializer(preference)
             return Response({"data": read_serializer.data}, status=status.HTTP_200_OK)
         return Response(
             {"errors": serializer.errors}, status=status.HTTP_400_BAD_REQUEST

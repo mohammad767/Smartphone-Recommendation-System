@@ -1,5 +1,6 @@
 from django.urls import path
 from .views import (
+    LearningAPI,
     FeedbackAPI,
     HistoryAPI,
     CalculateScore,
@@ -9,6 +10,7 @@ from .views import (
 
 
 urlpatterns = [
+    path("learning/", LearningAPI.as_view()),
     path("feedback/<int:pk>/", FeedbackAPI.as_view()),
     path("history/", HistoryAPI.as_view()),
     path("preview/", PreviewAPIView.as_view()),

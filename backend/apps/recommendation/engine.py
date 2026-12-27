@@ -3,8 +3,7 @@
 from copy import copy
 from statistics import median
 
-from apps.smartphones.models import Favorite, Smartphone
-from .models import Feedback
+from .learning import learn, percentages
 from .price_filter import filter_by_price
 from .scoring import get_phone_scores, selfie_mp
 
@@ -14,39 +13,6 @@ LABELS = {
     "battery": "باتری",
     "display": "نمایشگر",
 }
-
-
-def personalized_weights(preference, user):
-    weights = {k: getattr(preference, k + "_weight") for k in LABELS}
-    votes = {}
-    favorites = set()
-    if user is not None:
-        votes = dict(
-            Feedback.objects.filter(user=user).values_list("smartphone_id", "vote")
-        )
-        favorites = set(
-            Favorite.objects.filter(user=user).values_list("smartphone_id", flat=True)
-        )
-        # Learn which attributes stand out on liked versus disliked models.
-        # Explicit votes override favorites. A zero priority always stays zero.
-        shifts = dict.fromkeys(weights, 0)
-        total = 0
-        for phone in Smartphone.objects.filter(pk__in=favorites.union(votes)):
-            signal = votes.get(phone.pk, 0.5)
-            scores = get_phone_scores(phone)
-            avg = sum(scores.values()) / len(scores)
-            for k, score in scores.items():
-                shifts[k] += signal * (score - avg)
-            total += abs(signal)
-        for k in weights:
-            delta = max(-0.15, min(0.15, shifts[k] / (100 * max(1, total))))
-            weights[k] *= 1 + delta
-    total_weight = sum(weights.values())
-    return (
-        ({k: w / total_weight for k, w in weights.items()} if total_weight else {}),
-        votes,
-        favorites,
-    )
 
 
 def evidence(phone, weights):
@@ -127,9 +93,16 @@ def match(phone, preference, weights, votes, favorites):
 
 
 def report(
-    preference, *, available_only=False, user=None, stretch=False, sourced_only=False
+    preference,
+    *,
+    available_only=False,
+    user=None,
+    stretch=False,
+    sourced_only=False,
+    profile=None,
 ):
-    weights, votes, favorites = personalized_weights(preference, user)
+    profile = profile or learn(preference, user)
+    weights, votes, favorites = profile.weights, profile.votes, profile.favorites
     search = copy(preference)
     cap = preference.max_price
     if stretch and cap:
@@ -180,7 +153,7 @@ def report(
             picks["preferred"] = preferred
     if extra and (not items or extra[0]["score"] > items[0]["score"]):
         picks["stretch"] = extra[0]
-    return items, picks, {k: round(v * 100, 2) for k, v in weights.items()}
+    return items, picks, percentages(weights)
 
 
 def rank_phones(user_preference, *, available_only=False):

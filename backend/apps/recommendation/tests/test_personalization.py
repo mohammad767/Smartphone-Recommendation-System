@@ -167,3 +167,139 @@ class PersonalizationTests(APITestCase):
         low = camera_score(p)
         p.details = {"selfie": "32 مگاپیکسل"}
         self.assertGreater(camera_score(p), low)
+
+    def test_priority_learning_changes_order_without_moving_budget(self):
+        from apps.recommendation.models import LearningProfile
+
+        self.client.force_authenticate(self.a)
+        neutral = dict(self.photo, camera_weight=50, battery_weight=50)
+
+        def preview(body=neutral):
+            return self.client.post(self.preview, body).json()
+
+        first = preview()
+        self.assertEqual(first["results"][0]["smartphone"]["id"], self.phones[0].pk)
+        self.assertFalse(LearningProfile.objects.exists())
+        self.assertEqual(
+            self.client.post("/user/preferences/", self.photo).status_code, 200
+        )
+        self.client.patch("/user/preferences/", {"max_price": 120000000})
+        learned = preview()
+        self.assertEqual(learned["learning"]["preferences"], 1)
+        self.assertEqual(learned["learning"]["base"]["camera"], 50)
+        self.assertGreater(learned["weights"]["camera"], 50)
+        self.assertEqual(learned["weights"]["display"], 0)
+        self.assertEqual(learned["results"][0]["smartphone"]["id"], self.phones[1].pk)
+        self.assertTrue(all(r["latest_price"] <= 100000000 for r in learned["results"]))
+        manual = preview(dict(neutral, battery_weight=51))
+        self.assertGreater(manual["weights"]["battery"], manual["weights"]["camera"])
+        self.client.force_authenticate(self.b)
+        self.assertEqual(preview(), first)
+        self.client.force_authenticate(None)
+        self.assertEqual(preview()["weights"], first["weights"])
+
+    def test_recent_choices_outweigh_older_changes_and_expire(self):
+        from unittest.mock import patch
+
+        self.client.force_authenticate(self.a)
+        now = timezone.now()
+        with patch("django.utils.timezone.now", return_value=now - timedelta(days=60)):
+            self.client.post("/user/preferences/", self.photo)
+        self.client.patch(
+            "/user/preferences/", {"battery_weight": 100, "camera_weight": 0}
+        )
+        data = self.client.post(self.preview, {}).json()
+        self.assertEqual(data["learning"]["preferences"], 2)
+        self.assertGreater(data["weights"]["battery"], data["weights"]["camera"])
+        with patch("django.utils.timezone.now", return_value=now + timedelta(days=181)):
+            data = self.client.post(self.preview, {}).json()
+        self.assertEqual(data["weights"]["battery"], 25)
+        self.assertEqual(data["learning"]["preferences"], 0)
+
+    def test_history_dedup_deletion_and_reset(self):
+        from apps.recommendation.models import LearningProfile
+
+        controls = "/api/recommendations/learning/"
+        self.assertEqual(self.client.delete(controls).status_code, 401)
+        self.client.force_authenticate(self.a)
+
+        def preview():
+            return self.client.post(self.preview, {}).json()
+
+        for _ in range(2):
+            self.client.post(self.history, self.photo)
+        self.assertEqual(preview()["learning"]["searches"], 1)
+        self.assertGreater(preview()["weights"]["camera"], 25)
+        self.client.delete(self.history)
+        self.assertEqual(preview()["weights"]["camera"], 25)
+        self.client.post("/user/preferences/", self.photo)
+        self.client.post(self.history, self.photo)
+        p = self.phones[0]
+        Favorite.objects.create(user=self.a, smartphone=p)
+        Feedback.objects.create(user=self.a, smartphone=p, vote=-1)
+        active = preview()
+        self.assertEqual(active["learning"]["favorites"], 0)
+        self.assertEqual(active["learning"]["votes"], 1)
+        self.assertEqual(
+            active["learning"]["preferences"] + active["learning"]["searches"], 1
+        )
+        self.assertEqual(
+            self.client.put(controls, {"enabled": False}, format="json").status_code,
+            200,
+        )
+        self.assertFalse(preview()["learning"]["enabled"])
+        self.assertEqual(preview()["weights"]["camera"], 25)
+        self.assertFalse(any(r["feedback"] for r in preview()["results"]))
+        self.client.patch("/user/preferences/", {"battery_weight": 80})
+        self.assertEqual(len(LearningProfile.objects.get().priorities), 1)
+        self.client.put(controls, {"enabled": True}, format="json")
+        self.assertEqual(preview()["learning"], active["learning"])
+        self.assertEqual(self.client.delete(controls).status_code, 204)
+        result = preview()
+        self.assertEqual(result["weights"], result["learning"]["base"])
+        self.assertFalse(any(r["feedback"] for r in result["results"]))
+        self.assertTrue(Favorite.objects.exists())
+        self.assertTrue(SavedSearch.objects.exists())
+        self.assertEqual(LearningProfile.objects.get().priorities, [])
+        self.client.patch("/user/preferences/", {"battery_weight": 90})
+        self.assertEqual(preview()["learning"]["preferences"], 1)
+
+    def test_existing_settings_survive_toggle_but_not_reset(self):
+        from apps.users.models import UserPreference
+
+        UserPreference.objects.create(user=self.a, **self.photo)
+        controls = "/api/recommendations/learning/"
+        self.client.force_authenticate(self.a)
+        original = self.client.post(self.preview, {}).json()["weights"]
+        self.assertGreater(original["camera"], 25)
+        for enabled in (False, True):
+            self.client.put(controls, {"enabled": enabled}, format="json")
+        self.assertEqual(self.client.post(self.preview, {}).json()["weights"], original)
+        self.client.delete(controls)
+        self.assertEqual(
+            self.client.post(self.preview, {}).json()["weights"]["camera"], 25
+        )
+        self.assertTrue(UserPreference.objects.filter(user=self.a).exists())
+        client = APIClient(enforce_csrf_checks=True)
+        client.force_login(self.a)
+        self.assertEqual(client.delete(controls).status_code, 403)
+        self.assertEqual(
+            client.put(controls, {"enabled": False}, format="json").status_code, 403
+        )
+
+    def test_learning_retains_twenty_changes_and_ignores_invalid_writes(self):
+        from apps.recommendation.models import LearningProfile
+
+        self.client.force_authenticate(self.a)
+        url = "/user/preferences/"
+        self.client.post(url, self.photo)
+        for weight in range(1, 23):
+            self.assertEqual(
+                self.client.patch(url, {"display_weight": weight}).status_code, 200
+            )
+        self.assertEqual(
+            self.client.patch(url, {"display_weight": 101}).status_code, 400
+        )
+        samples = LearningProfile.objects.get(user=self.a).priorities
+        self.assertEqual(len(samples), 20)
+        self.assertAlmostEqual(samples[-1]["weights"]["display"], 22 / 122)

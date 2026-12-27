@@ -75,7 +75,7 @@ export function Picks({
           );
         })}
       </div>
-      {best && (
+      {best && !results.learning.enabled && (
         <p className="subtle">
           وزن نهایی اولویت‌ها ·{" "}
           {Object.entries(results.weights)
@@ -147,6 +147,9 @@ export function SaveResults({ value }: { value: Settings }) {
         try {
           await api(historyRoute, "POST", value, s.csrf);
           await client.invalidateQueries({ queryKey: ["private", "history"] });
+          await client.invalidateQueries({
+            queryKey: ["private", "suggestions"],
+          });
           toast.success("تا پنج مدل با بالاترین تطابق در حساب شما ذخیره شدند");
         } catch (e) {
           report(e);
@@ -174,6 +177,7 @@ type Saved = {
   }[];
 };
 export function SavedResults() {
+  const client = useQueryClient();
   const { data: s } = useSession();
   const q = useQuery({
     enabled: !!s?.user,
@@ -193,6 +197,9 @@ export function SavedResults() {
             try {
               await api(historyRoute, "DELETE", undefined, s?.csrf);
               await q.refetch();
+              await client.invalidateQueries({
+                queryKey: ["private", "suggestions"],
+              });
             } catch (e) {
               report(e);
             }
@@ -231,6 +238,120 @@ export function SavedResults() {
           ))}
         </details>
       ))}
+    </section>
+  );
+}
+
+export function LearningPanel({ results }: { results: Results }) {
+  const { data: session } = useSession();
+  const client = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const { enabled, base, preferences, searches, votes, favorites } =
+    results.learning;
+  const total = preferences + searches + votes + favorites;
+  const rows = Object.entries(results.weights).map(([key, weight]) => ({
+    title: weights[(key + "_weight") as keyof Weights],
+    weight,
+    original: base[key],
+    delta: weight - base[key],
+  }));
+  const strongest = [...rows].sort((a, b) => b.delta - a.delta)[0];
+  async function change(reset: boolean) {
+    if (!session?.user) return;
+    if (
+      reset &&
+      !window.confirm(
+        "اثر انتخاب‌های قبلی پاک شود؟ تنظیمات، علاقه‌مندی‌ها و نتایج ذخیره‌شده باقی می‌مانند.",
+      )
+    )
+      return;
+    setBusy(true);
+    try {
+      await api(
+        "api/recommendations/learning",
+        reset ? "DELETE" : "PUT",
+        reset ? undefined : { enabled: !enabled },
+        session.csrf,
+      );
+      await client.invalidateQueries({ queryKey: ["private", "suggestions"] });
+      toast.success(
+        reset
+          ? "اثر سابقه پاک شد"
+          : enabled
+            ? "فقط انتخاب فعلی اعمال می‌شود"
+            : "شخصی‌سازی فعال شد",
+      );
+    } catch (e) {
+      report(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="learning" aria-label="شخصی‌سازی پیشنهادها">
+      <div className="between flex-wrap gap-2">
+        <div>
+          <h2>{enabled ? "اثر انتخاب‌های قبلی شما" : "شخصی‌سازی خاموش است"}</h2>
+          <p className="subtle" aria-live="polite">
+            {!enabled
+              ? "فقط تنظیمات فعلی در پیشنهادها اثر دارند."
+              : !total
+                ? "برای شخصی‌تر شدن نتایج، اولویت‌هایت را ذخیره کن یا به گوشی‌ها رأی بده."
+                : strongest?.delta > 0
+                  ? "وزن " +
+                    strongest.title +
+                    " از " +
+                    num(strongest.original) +
+                    "٪ به " +
+                    num(strongest.weight) +
+                    "٪ رسید."
+                  : "وزن اولویت‌های فعلی تغییر نکرده است."}
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={busy}
+          onClick={() => change(false)}
+        >
+          {enabled ? "فقط انتخاب فعلی" : "فعال کردن شخصی‌سازی"}
+        </Button>
+      </div>
+      {enabled && (
+        <details>
+          <summary>پیشنهادها چطور شخصی شدند؟</summary>
+          <p className="subtle">
+            {num(preferences)} تنظیم ذخیره‌شده · {num(searches)} جست‌وجوی
+            ذخیره‌شده · {num(votes)} رأی · {num(favorites)} علاقه‌مندی
+          </p>
+          <div className="learning-grid">
+            {rows.map(({ title, weight, original }) => (
+              <div key={title}>
+                <div className="between">
+                  <b>{title}</b>
+                  <strong>{num(weight)}٪</strong>
+                </div>
+                <progress aria-label={title} value={weight} max={100} />
+                <small>وزن اولیه {num(original)}٪</small>
+              </div>
+            ))}
+          </div>
+          <p className="subtle">
+            انتخاب‌های تازه‌تر اثر بیشتری دارند. هر رأی جای علاقه‌مندی همان مدل
+            را می‌گیرد. اولویت صفر و بازهٔ قیمت تغییر نمی‌کنند.
+          </p>
+          {total > 0 && (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => change(true)}
+            >
+              پاک کردن اثر سابقه
+            </Button>
+          )}
+        </details>
+      )}
     </section>
   );
 }

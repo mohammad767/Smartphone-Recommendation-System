@@ -1,5 +1,5 @@
 "use client";
-import { Picks, Vote, SaveResults } from "./insights";
+import { Picks, Vote, SaveResults, LearningPanel } from "./insights";
 import { useEffect, useState } from "react";
 import {
   useInfiniteQuery,
@@ -94,6 +94,9 @@ export function SaveSettings({ value }: { value: Settings }) {
           );
           await client.invalidateQueries({
             queryKey: ["private", "preferences"],
+          });
+          await client.invalidateQueries({
+            queryKey: ["private", "suggestions"],
           });
           toast.success("ترجیحات شما ذخیره شد");
         } catch (e) {
@@ -423,10 +426,8 @@ function Matches({
         </div>
       </div>
       {q.data && <Picks results={q.data.pages[0]} cap={value.max_price} />}
-      {session.data?.user && (
-        <small className="subtle">
-          بازخوردها و علاقه‌مندی‌ها می‌توانند وزن اولویت‌ها را کمی تغییر دهند.
-        </small>
+      {session.data?.user && q.data && (
+        <LearningPanel results={q.data.pages[0]} />
       )}
       <div className="between options-line">
         <p>
@@ -504,7 +505,7 @@ function Matches({
                       </div>
                     ))}
                   </details>
-                  <Vote match={m} />
+                  {q.data.pages[0].learning.enabled && <Vote match={m} />}
                 </Card>
               ))}
           </div>

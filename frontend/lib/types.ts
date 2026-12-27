@@ -107,6 +107,14 @@ export type Match = {
   feedback: number;
 };
 export type Results = {
+  learning: {
+    enabled: boolean;
+    base: Record<string, number>;
+    preferences: number;
+    searches: number;
+    votes: number;
+    favorites: number;
+  };
   picks: Partial<Record<"best" | "preferred" | "cheaper" | "stretch", Match>>;
   weights: Record<string, number>;
   count: number;

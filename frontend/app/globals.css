@@ -1798,3 +1798,33 @@ progress {
 .otp-note small {
   color: var(--secondary);
 }
+
+.learning {
+  margin-block: 18px;
+  padding: 16px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.learning h2 { font-weight: 700; }
+.learning summary, .learning strong { color: var(--accent); }
+.learning summary { margin-block: 10px 4px; font-size: 14px; }
+.learning-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 12px;
+  margin-block: 12px;
+}
+.learning-grid > div {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--soft);
+}
+.learning-grid progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  margin-block: 6px;
+  accent-color: var(--accent);
+}
+.learning-grid small { color: var(--secondary); }

@@ -11,6 +11,7 @@ const routes: [RegExp, string[]][] = [
   [/^api\/favorites\/\d+$/, ["PUT", "DELETE"]],
   [/^(api\/recommendations\/preview|auth\/request-otp)$/, ["POST"]],
   [/^api\/recommendations\/feedback\/\d+$/, ["PUT"]],
+  [/^api\/recommendations\/learning$/, ["PUT", "DELETE"]],
   [/^api\/recommendations\/history$/, ["GET", "POST", "DELETE"]],
   [/^auth\/session$/, ["GET", "POST", "DELETE"]],
   [/^auth\/profile$/, ["GET", "PATCH"]],
