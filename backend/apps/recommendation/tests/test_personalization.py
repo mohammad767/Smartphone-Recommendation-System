@@ -349,3 +349,121 @@ class PersonalizationTests(APITestCase):
         self.assertEqual(preview()["empty_hint"]["reason"], "no_fresh_prices")
         Smartphone.objects.all().delete()
         self.assertEqual(preview()["empty_hint"]["reason"], "empty_catalog")
+
+    def test_partial_refresh_does_not_mix_specs_with_prices(self):
+        from apps.smartphones.models import SyncRun
+
+        body = dict(self.photo, max_price=60000000)
+        url = self.preview + "&include_specs=1&ranking=value"
+        # Two priced phones, neither below 60M. Other phones have sample history.
+        PriceCheck.objects.filter(smartphone__in=self.phones[2:]).delete()
+        run = SyncRun.objects.create(source="zoomit")
+        response = self.client.post(url, body).json()
+        self.assertTrue(response["sync_running"])
+        self.assertEqual(response["count"], 0)
+        self.assertFalse(response["picks"])
+        self.assertFalse(response["results"])
+        specs = response["spec_suggestions"]
+        self.assertEqual(
+            [x["smartphone"]["id"] for x in specs],
+            [p.pk for p in (self.phones[3], self.phones[2], self.phones[4])],
+        )
+        self.assertEqual(specs[0]["recommendation_score"], 100)
+        self.assertIn("دوربین", specs[0]["reasons"][0])
+        for item in specs:
+            self.assertEqual(
+                set(item), {"smartphone", "recommendation_score", "reasons", "caveats"}
+            )
+            self.assertFalse(
+                {"latest_price", "source_url", "price_check"} & set(item["smartphone"])
+            )
+        self.assertNotIn(
+            "spec_suggestions", self.client.post(self.preview, body).json()
+        )
+        self.assertNotIn(
+            "spec_suggestions", self.client.post(url + "&sourced_only=1", body).json()
+        )
+        SyncRun.objects.filter(pk=run.pk).update(
+            started_at=timezone.now() - timedelta(hours=2)
+        )
+        self.assertFalse(self.client.post(url, body).json()["sync_running"])
+        record_check(
+            self.phones[2],
+            "zoomit",
+            "available",
+            amount=60000000,
+            url="https://www.zoomit.ir/product/x/",
+        )
+        priced = self.client.post(url, body).json()
+        self.assertEqual(priced["count"], 1)
+        self.assertEqual(priced["results"][0]["latest_price"], 60000000)
+        self.assertNotIn("spec_suggestions", priced)
+        self.assertNotIn("sync_running", priced)
+
+    def test_expired_prices_only_veto_recent_out_of_range_models(self):
+        old = timezone.now() - timedelta(hours=25)
+        PriceCheck.objects.update(checked_at=old)
+        record_check(self.phones[0], "zoomit", "out_of_stock")
+        url = self.preview + "&include_specs=1"
+        body = dict(self.photo, min_price=90000000)
+        data = self.client.post(url, body).json()
+        self.assertEqual(data["empty_hint"]["reason"], "no_fresh_prices")
+        self.assertEqual(
+            [x["smartphone"]["id"] for x in data["spec_suggestions"]],
+            [self.phones[1].pk],
+        )
+        self.assertFalse(data["results"])
+        offer = VariantOffer.objects.create(
+            variant=self.phones[3].variants.first(),
+            price=95000000,
+            source="torob",
+            source_url="https://torob.com/p/x/",
+            checked_at=old,
+        )
+        specs = self.client.post(url, body).json()["spec_suggestions"]
+        self.assertEqual(specs[0]["smartphone"]["id"], self.phones[3].pk)
+        VariantOffer.objects.filter(pk=offer.pk).update(
+            checked_at=timezone.now(), price=120000000
+        )
+        specs = self.client.post(url, body).json()["spec_suggestions"]
+        self.assertEqual(len(specs), 1)
+        self.assertEqual(specs[0]["smartphone"]["id"], self.phones[1].pk)
+        PriceCheck.objects.filter(status="available").delete()
+        self.client.force_authenticate(self.a)
+        saved = self.client.post(self.history, body).json()
+        self.assertEqual(saved["results"], [])
+        specs = self.client.post(url, body).json()["spec_suggestions"]
+        self.assertNotIn(self.phones[0].pk, [x["smartphone"]["id"] for x in specs])
+        Smartphone.objects.all().delete()
+        self.assertEqual(self.client.post(url, body).json()["spec_suggestions"], [])
+
+    def test_expired_variant_in_budget_precedes_unknown_flagships(self):
+        PriceCheck.objects.all().delete()
+        variant, _ = self.phones[0].variants.get_or_create(ram_gb=8, storage_gb=128)
+        offer = VariantOffer.objects.create(
+            variant=variant,
+            price=55000000,
+            source="torob",
+            source_url="https://torob.com/p/x/",
+            checked_at=timezone.now() - timedelta(days=2),
+        )
+
+        def suggestions():
+            data = self.client.post(
+                self.preview + "&include_specs=1", dict(self.photo, max_price=60000000)
+            ).json()
+            self.assertEqual(data["count"], 0)
+            return data["spec_suggestions"]
+
+        items = suggestions()
+        self.assertEqual(len(items), 4)
+        phone = items[0]["smartphone"]
+        self.assertEqual(
+            (phone["id"], phone["ram_gb"], phone["storage_gb"]),
+            (self.phones[0].pk, 8, 128),
+        )
+        self.assertNotIn("latest_price", items[0])
+        VariantOffer.objects.filter(pk=offer.pk).update(
+            checked_at=timezone.now() - timedelta(days=8)
+        )
+        self.assertEqual(suggestions()[0]["smartphone"]["id"], self.phones[3].pk)

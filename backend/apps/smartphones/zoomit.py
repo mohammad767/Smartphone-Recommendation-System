@@ -3,9 +3,11 @@
 import json
 import re
 
-from . import merchants
 import requests
 from bs4 import BeautifulSoup, SoupStrainer
+
+from . import merchants
+from .price_http import check_response
 
 
 class Unavailable(ValueError):
@@ -211,6 +213,5 @@ def parse(phone, html):
 
 def quote(phone):
     response = requests.get(url(phone), timeout=(5, 15), allow_redirects=False)
-    if response.status_code != 200:
-        raise ValueError(f"HTTP {response.status_code}")
+    check_response(response.status_code)
     return parse_variants(phone, response.content.decode("utf-8"))

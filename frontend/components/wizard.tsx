@@ -409,7 +409,7 @@ function Matches({
     enabled: !!session.data,
     queryFn: ({ pageParam }) =>
       api<Results>(
-        "api/recommendations/preview?available_only=1&page_size=8&ranking=" +
+        "api/recommendations/preview?available_only=1&include_specs=1&page_size=8&ranking=" +
           rank +
           "&page=" +
           pageParam +
@@ -419,10 +419,14 @@ function Matches({
         value,
         session.data?.csrf,
       ),
+    refetchInterval: (query) =>
+      query.state.data?.pages[0]?.sync_running ? 30000 : false,
     getNextPageParam: (last, pages) =>
       last.next ? pages.length + 1 : undefined,
   });
   const hint = q.data?.pages[0].empty_hint;
+  const syncing = q.data?.pages[0].sync_running;
+  const specs = q.data?.pages[0].spec_suggestions;
   const floor = hint?.lowest_price;
   const noPrices = hint?.reason === "no_fresh_prices";
   const emptyCatalog = hint?.reason === "empty_catalog";
@@ -471,50 +475,88 @@ function Matches({
       ) : q.isError ? (
         <Retry retry={q.refetch} />
       ) : !q.data.pages[0].count ? (
-        <Empty
-          text={
-            emptyCatalog
-              ? "هنوز گوشی‌ای در فهرست بازار ثبت نشده است."
-              : noPrices
-                ? "در ۲۴ ساعت گذشته برای هیچ گوشی قیمت معتبری تأیید نشده است. تغییر بودجه کمکی نمی‌کند."
-                : "در این بازه قیمت تأییدشده‌ای پیدا نشد."
-          }
-        >
-          {noPrices || emptyCatalog ? (
-            <>
-              <Button disabled={q.isFetching} onClick={() => q.refetch()}>
-                {q.isFetching ? "در حال بررسی…" : "بررسی دوباره"}
-              </Button>
-              {noPrices && (
-                <Link href="/market?available_only=0">
-                  مشاهدهٔ مشخصات همهٔ مدل‌ها بدون تضمین قیمت روز
-                </Link>
-              )}
-            </>
-          ) : (
-            <>
-              {floor != null &&
-              value.max_price != null &&
-              floor > value.max_price ? (
-                <>
-                  <p>ارزان‌ترین گزینهٔ تأییدشده {num(floor)} تومان است.</p>
-                  <Button onClick={() => adjustBudget({ max_price: floor })}>
-                    افزایش سقف به {num(floor)} تومان
+        <>
+          <Empty
+            text={
+              syncing
+                ? "به‌روزرسانی قیمت‌ها ادامه دارد. هر ۳۰ ثانیه با همین بودجه دوباره بررسی می‌کنیم."
+                : emptyCatalog
+                  ? "هنوز گوشی‌ای در فهرست بازار ثبت نشده است."
+                  : noPrices
+                    ? "در ۲۴ ساعت گذشته برای هیچ گوشی قیمت معتبری تأیید نشده است. تغییر بودجه کمکی نمی‌کند."
+                    : "در این بازه قیمت تأییدشده‌ای پیدا نشد."
+            }
+          >
+            <Button disabled={q.isFetching} onClick={() => q.refetch()}>
+              {q.isFetching ? "در حال بررسی…" : "بررسی دوباره"}
+            </Button>
+            {noPrices || emptyCatalog || syncing ? (
+              <>
+                {noPrices && (
+                  <Link href="/market?available_only=0">
+                    مشاهدهٔ مشخصات همهٔ مدل‌ها بدون تضمین قیمت روز
+                  </Link>
+                )}
+              </>
+            ) : (
+              <>
+                {floor != null &&
+                value.max_price != null &&
+                floor > value.max_price ? (
+                  <>
+                    <p>ارزان‌ترین گزینهٔ تأییدشده {num(floor)} تومان است.</p>
+                    <Button onClick={() => adjustBudget({ max_price: floor })}>
+                      افزایش سقف به {num(floor)} تومان
+                    </Button>
+                  </>
+                ) : floor != null &&
+                  value.min_price != null &&
+                  floor < value.min_price ? (
+                  <Button onClick={() => adjustBudget({ min_price: null })}>
+                    نمایش گزینه‌های ارزان‌تر با حذف حداقل قیمت
                   </Button>
-                </>
-              ) : floor != null &&
-                value.min_price != null &&
-                floor < value.min_price ? (
-                <Button onClick={() => adjustBudget({ min_price: null })}>
-                  نمایش گزینه‌های ارزان‌تر با حذف حداقل قیمت
+                ) : null}
+                <Button variant="outline" onClick={editBudget}>
+                  تغییر بودجه
                 </Button>
-              ) : null}
-              <Button variant="outline" onClick={editBudget}>
-                تغییر بودجه
-              </Button>
-            </>
+              </>
+            )}
+          </Empty>
+          {!!specs?.length && (
+            <section aria-labelledby="spec-title" className="mt-6">
+              <h2 id="spec-title">پیشنهاد بر اساس مشخصات</h2>
+              <p className="subtle mb-4">
+                این مدل‌ها با اولویت‌های شما همخوانی دارند. قیمت روز، موجودی و
+                تناسب با بودجهٔ شما تأیید نشده است.
+              </p>
+              <div className="products">
+                {specs.map(
+                  ({ smartphone, recommendation_score, reasons, caveats }) => (
+                    <Card
+                      key={smartphone.id}
+                      phone={{
+                        ...smartphone,
+                        latest_price: null,
+                        source_url: null,
+                        price_check: null,
+                      }}
+                      verified={false}
+                      badge={num(recommendation_score) + " از ۱۰۰"}
+                    >
+                      <p className="reason">{fa(reasons[0])}</p>
+                      <details className="breakdown">
+                        <summary>چرا این گوشی؟</summary>
+                        {[...reasons.slice(1), ...caveats].map((text) => (
+                          <p key={text}>{fa(text)}</p>
+                        ))}
+                      </details>
+                    </Card>
+                  ),
+                )}
+              </div>
+            </section>
           )}
-        </Empty>
+        </>
       ) : (
         <>
           <div className="products">

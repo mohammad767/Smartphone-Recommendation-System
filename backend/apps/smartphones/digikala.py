@@ -4,6 +4,8 @@ import re
 
 import requests
 
+from .price_http import check_response
+
 
 def fetch(path, **params):
     response = requests.get(
@@ -12,8 +14,7 @@ def fetch(path, **params):
         timeout=(4, 12),
         allow_redirects=False,
     )
-    if response.status_code != 200:
-        raise ValueError(f"HTTP {response.status_code}")
+    check_response(response.status_code)
     body = response.json()
     if not isinstance(body, dict) or not isinstance(body.get("data"), dict):
         raise ValueError("Unexpected response")

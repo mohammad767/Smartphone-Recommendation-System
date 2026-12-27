@@ -9,6 +9,7 @@ from bs4 import BeautifulSoup
 from django.db import transaction
 from django.utils import timezone
 
+from .price_http import check_response
 from .models import PhoneVariant, VariantOffer
 from .zoomit import slug
 from .tracking import observe
@@ -81,8 +82,7 @@ def fetch_page(source, page):
     url = URLS[source] + (f"?page={page}" if page > 1 else "")
 
     response = requests.get(url, timeout=(5, 20), allow_redirects=False)
-    if response.status_code != 200:
-        raise ValueError(f"{source} HTTP {response.status_code}")
+    check_response(response.status_code)
     rows = list(parse_listing(source, response.content.decode("utf-8")))
     if not rows:
         raise ValueError(f"No recognizable {source} offers")

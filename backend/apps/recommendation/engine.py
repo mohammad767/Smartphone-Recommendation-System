@@ -4,7 +4,7 @@ from copy import copy
 from statistics import median
 
 from .learning import learn, percentages
-from .price_filter import filter_by_price
+from .price_filter import filter_by_price, unpriced_phones
 from .scoring import get_phone_scores, selfie_mp
 
 LABELS = {
@@ -41,7 +41,7 @@ def evidence(phone, weights):
     return round(100 * sum(coverage[k] * w for k, w in weights.items())), notes
 
 
-def match(phone, preference, weights, votes, favorites):
+def technical_match(phone, preference, weights, votes, favorites):
     scores = get_phone_scores(phone)
     contributions = {k: v * weights[k] for k, v in scores.items()}
     quality = sum(contributions.values())
@@ -74,22 +74,49 @@ def match(phone, preference, weights, votes, favorites):
                 0,
                 f"{LABELS[weak]} با امتیاز {round(scores[weak])} از میانگین اولویت‌های شما پایین‌تر است.",
             )
-    millions = phone.latest_price / 1_000_000
     return dict(
         smartphone=phone,
-        latest_price=phone.latest_price,
-        source_url=phone.source_url,
-        priced_at=phone.priced_at,
-        score=round(final, 2),
+        score=final,
         breakdown=scores,
-        value_score=round(final / millions, 4),
-        performance_per_million=round(scores["performance"] / millions, 4),
         quality=quality,
         coverage=coverage,
         reasons=reasons,
         caveats=caveats,
         feedback=vote,
     )
+
+
+def match(phone, preference, weights, votes, favorites):
+    result = technical_match(phone, preference, weights, votes, favorites)
+    millions = phone.latest_price / 1_000_000
+    result.update(
+        latest_price=phone.latest_price,
+        source_url=phone.source_url,
+        priced_at=phone.priced_at,
+        score=round(result["score"], 2),
+        value_score=round(result["score"] / millions, 4),
+        performance_per_million=round(result["breakdown"]["performance"] / millions, 4),
+    )
+    return result
+
+
+def spec_suggestions(preference, profile):
+    """Rank unpriced models separately. Never compute price-based metrics here."""
+    matches = []
+    for phone in unpriced_phones(preference):
+        item = technical_match(
+            phone, preference, profile.weights, profile.votes, profile.favorites
+        )
+        item["score"] = round(item["score"], 2)
+        matches.append(item)
+    matches.sort(
+        key=lambda r: (
+            not getattr(r["smartphone"], "previous_budget_match", False),
+            -r["score"],
+            r["smartphone"].pk,
+        )
+    )
+    return matches[:4]
 
 
 def report(

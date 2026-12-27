@@ -8,14 +8,25 @@ from requests import RequestException
 from apps.smartphones.listings import sync_listing, URLS
 from apps.smartphones.digikala import discover
 from apps.smartphones.services import check_price, sync_lock
+from apps.smartphones.price_http import AccessLimited
 from apps.smartphones.models import Smartphone, SyncRun
+
+
+class TemporarySyncError(CommandError):
+    """The failed or still-unchecked phones, or None for a listing source."""
+
+    def __init__(self, message, pending=None):
+        super().__init__(message)
+        self.pending = pending
 
 
 class Command(BaseCommand):
     help = "Check catalog prices in toman. No writes unless --apply is provided."
 
     def add_arguments(self, parser):
-        parser.add_argument("--phone", type=int)
+        target = parser.add_mutually_exclusive_group()
+        target.add_argument("--phone", type=int)
+        target.add_argument("--phone-ids", nargs="+", type=int)
         parser.add_argument(
             "--pages", type=int, default=1, help="Torob listing pages (1-5)"
         )
@@ -61,6 +72,8 @@ class Command(BaseCommand):
         phones = Smartphone.objects.select_related("brand").order_by("pk")
         if opts["phone"] is not None:
             phones = phones.filter(pk=opts["phone"])
+        if opts["phone_ids"] is not None:
+            phones = phones.filter(pk__in=opts["phone_ids"])
         if not opts["discover"] and opts["source"] == "digikala":
             phones = phones.filter(digikala_id__gt=0)
         if not phones.exists():
@@ -77,15 +90,15 @@ class Command(BaseCommand):
                 count = sync_listing(
                     opts["source"], phones, opts["apply"], opts["pages"]
                 )
-            except (RequestException, ValueError) as exc:
-                raise CommandError(
-                    type(exc).__name__
-                    if isinstance(exc, RequestException)
-                    else str(exc)
-                ) from None
+            except RequestException as exc:
+                raise TemporarySyncError(type(exc).__name__) from None
+            except ValueError as exc:
+                raise CommandError(str(exc)) from None
             self.stdout.write(f"{count} matched offers")
             return
         failures = 0
+        pending = []
+        consecutive = 0
         for index, phone in enumerate(phones.iterator(chunk_size=100)):
             if index:
                 sleep(1)
@@ -100,6 +113,7 @@ class Command(BaseCommand):
                     continue
                 result = check_price(phone, opts["source"], apply=opts["apply"])
                 self.stdout.write(f"{phone.pk} {phone.name}: {result}")
+                consecutive = 0
             except (RequestException, ValueError, Smartphone.DoesNotExist) as exc:
                 failures += 1
                 reason = (
@@ -108,11 +122,20 @@ class Command(BaseCommand):
                     else str(exc)
                 )
                 self.stderr.write(f"{phone.pk}: {reason}")
-                if isinstance(exc, RequestException) or str(exc) in (
-                    "HTTP 403",
-                    "HTTP 429",
-                ):
-                    break
+                if isinstance(exc, AccessLimited):
+                    raise CommandError(reason) from None
+                if isinstance(exc, RequestException):
+                    pending.append(phone.pk)
+                    consecutive += 1
+                    if consecutive >= 3:
+                        pending.extend(
+                            phones.filter(pk__gt=phone.pk).values_list("pk", flat=True)
+                        )
+                        break
+                else:
+                    consecutive = 0
+        if pending:
+            raise TemporarySyncError(f"{len(pending)} price checks pending", pending)
         if failures:
             raise CommandError(
                 f"{failures} lookup(s) failed. Check output before retrying."

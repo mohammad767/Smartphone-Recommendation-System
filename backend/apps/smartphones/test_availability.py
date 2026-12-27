@@ -35,6 +35,90 @@ class PriceAvailabilityTests(TestCase):
         self.assertTrue(refresh_market.apply().failed())
         self.assertEqual(command.call_count, 8)
 
+    @patch("apps.smartphones.zoomit.quote")
+    def test_outage_retains_verification_without_extending_it(self, quote):
+        from .models import VariantOffer, SyncRun
+
+        quote.return_value = {
+            (self.phone.ram_gb, self.phone.storage_gb): 350000000,
+            (12, 1024): 300000000,
+        }
+        self.sync()
+        check = PriceCheck.objects.get()
+        offer = VariantOffer.objects.get()
+        quote.side_effect = Timeout()
+        with self.assertRaises(CommandError):
+            self.sync()
+        self.assertEqual(SyncRun.objects.latest("pk").status, "failed")
+        self.assertEqual(PriceCheck.objects.get().checked_at, check.checked_at)
+        self.assertEqual(VariantOffer.objects.get().checked_at, offer.checked_at)
+        self.assertEqual(self.available()[0]["latest_price"], 300000000)
+        with patch(
+            "django.utils.timezone.now",
+            return_value=check.checked_at + timedelta(hours=25),
+        ):
+            self.assertFalse(self.available())
+            self.assertEqual(self.recommendations()["count"], 0)
+        quote.side_effect = zoomit.OutOfStock()
+        self.sync()
+        self.assertFalse(self.available())
+        self.assertFalse(VariantOffer.objects.exists())
+        quote.side_effect = Timeout()
+        with self.assertRaises(CommandError):
+            self.sync()
+        self.assertEqual(PriceCheck.objects.get().status, "out_of_stock")
+
+    @patch(
+        "apps.smartphones.management.commands.sync_prices.sync_listing",
+        side_effect=[Timeout(), 2],
+    )
+    @patch("apps.smartphones.zoomit.requests.get")
+    def test_denial_does_not_cancel_other_source_retry(self, get, listing):
+        get.return_value.status_code = 403
+        self.assertTrue(refresh_market.apply().failed())
+        self.assertEqual(get.call_count, 1)
+        self.assertEqual(listing.call_count, 2)
+
+    @patch(
+        "apps.smartphones.management.commands.sync_prices.sync_listing", return_value=0
+    )
+    @patch("apps.smartphones.management.commands.sync_prices.sleep")
+    @patch("apps.smartphones.zoomit.quote")
+    def test_network_retry_only_checks_missing_phones(self, quote, sleep, listing):
+        ids = list(Smartphone.objects.order_by("pk").values_list("pk", flat=True))
+        quote.side_effect = [Timeout(), *([350000000] * 5)]
+        self.assertTrue(refresh_market.apply().successful())
+        self.assertEqual([c.args[0].pk for c in quote.call_args_list], ids + [ids[0]])
+        self.assertEqual(listing.call_count, 1)
+        self.assertEqual(len(self.available()), 5)
+
+    @patch(
+        "apps.smartphones.management.commands.sync_prices.sync_listing",
+        side_effect=[Timeout(), 2],
+    )
+    @patch("apps.smartphones.management.commands.sync_prices.sleep")
+    @patch("apps.smartphones.zoomit.quote", return_value=350000000)
+    def test_listing_retry_does_not_repeat_catalog(self, quote, sleep, listing):
+        self.assertTrue(refresh_market.apply().successful())
+        self.assertEqual(quote.call_count, 5)
+        self.assertEqual(listing.call_count, 2)
+
+    @patch(
+        "apps.smartphones.management.commands.sync_prices.sync_listing", return_value=0
+    )
+    @patch("apps.smartphones.management.commands.sync_prices.sleep")
+    @patch("apps.smartphones.zoomit.requests.get")
+    def test_bounded_outage_and_access_limits(self, get, sleep, listing):
+        get.return_value.status_code = 503
+        self.assertTrue(refresh_market.apply().failed())
+        self.assertEqual(get.call_count, 3 * 4)
+        self.assertEqual(listing.call_count, 1)
+        for code in (403, 429):
+            get.reset_mock()
+            get.return_value.status_code = code
+            self.assertTrue(refresh_market.apply().failed())
+            self.assertEqual(get.call_count, 1)
+
     @classmethod
     def setUpTestData(cls):
         call_command("create_smartphone_data")

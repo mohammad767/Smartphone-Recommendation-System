@@ -3,6 +3,18 @@ from .models import SavedSearch
 from apps.smartphones.serializers import SmartphoneReadSerializer
 
 
+class SpecPhoneSerializer(SmartphoneReadSerializer):
+    class Meta(SmartphoneReadSerializer.Meta):
+        fields = [f for f in SmartphoneReadSerializer.Meta.fields if f != "price_check"]
+
+
+class SpecSuggestionSerializer(serializers.Serializer):
+    smartphone = SpecPhoneSerializer()
+    recommendation_score = serializers.FloatField(source="score")
+    reasons = serializers.ListField(child=serializers.CharField())
+    caveats = serializers.ListField(child=serializers.CharField())
+
+
 class RecommendationSerializer(serializers.Serializer):
     smartphone = SmartphoneReadSerializer()
     latest_price = serializers.IntegerField()
@@ -41,6 +53,8 @@ class EmptyMarketHintSerializer(serializers.Serializer):
 
 class RecommendationPageSerializer(serializers.Serializer):
     empty_hint = EmptyMarketHintSerializer(required=False)
+    sync_running = serializers.BooleanField(required=False)
+    spec_suggestions = SpecSuggestionSerializer(many=True, required=False)
     count = serializers.IntegerField()
     next = serializers.URLField(allow_null=True)
     previous = serializers.URLField(allow_null=True)

@@ -4,6 +4,7 @@ from django.db import connection, transaction
 from django.utils import timezone
 from requests import RequestException
 
+from .price_http import AccessLimited
 from .tracking import observe
 from .quality import accept, plausible
 from .merchants import SOURCES
@@ -58,7 +59,15 @@ def record_check(
         peers.setdefault((ram, storage), []).append(price)
     rejected = 0
     received = 0
-    if source == "zoomit":
+    if reason == "source_unavailable":
+        # A failed request provides no new stock evidence. Preserve the previous
+        # verification and its original expiry. SyncRun still records the failure.
+        if PriceCheck.objects.filter(
+            smartphone=current,
+            status__in=(PriceCheck.Status.AVAILABLE, PriceCheck.Status.OUT_OF_STOCK),
+        ).exists():
+            return "previous verification retained"
+    elif source == "zoomit":
         VariantOffer.objects.filter(
             variant__smartphone=current, source__in=["zoomit", *SOURCES]
         ).delete()
@@ -160,7 +169,13 @@ def check_price(phone, source, *, apply, html=None):
                 reason="out_of_stock" if missing else "unconfirmed_stock",
             )
         return f"skipped ({exc})"
-    except (RequestException, ValueError):
+    except (RequestException, AccessLimited):
+        if apply:
+            record_check(
+                phone, source, PriceCheck.Status.ERROR, reason="source_unavailable"
+            )
+        raise
+    except ValueError:
         if apply:
             record_check(phone, source, PriceCheck.Status.ERROR, reason="lookup_failed")
         raise

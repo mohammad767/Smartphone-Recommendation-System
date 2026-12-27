@@ -107,6 +107,13 @@ export type Match = {
   feedback: number;
 };
 export type Results = {
+  sync_running?: boolean;
+  spec_suggestions?: (Pick<
+    Match,
+    "recommendation_score" | "reasons" | "caveats"
+  > & {
+    smartphone: Omit<Phone, "price_check" | "latest_price" | "source_url">;
+  })[];
   empty_hint?: {
     reason: "budget" | "no_fresh_prices" | "empty_catalog";
     lowest_price: number | null;

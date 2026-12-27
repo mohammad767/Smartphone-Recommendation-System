@@ -4,7 +4,7 @@ from .learning import learn
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from config.api_docs import available
 from drf_spectacular.utils import OpenApiParameter
-from .serializers import RecommendationPageSerializer
+from .serializers import RecommendationPageSerializer, SpecSuggestionSerializer
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -16,8 +16,8 @@ from .serializers import RecommendationSerializer
 from django.shortcuts import get_object_or_404
 from rest_framework.authentication import SessionAuthentication
 from rest_framework_simplejwt.authentication import JWTAuthentication
-from .engine import report
-from .price_filter import empty_market_hint
+from .engine import report, spec_suggestions
+from .price_filter import empty_market_hint, market_refresh_running
 from .models import Feedback, LearningProfile, SavedSearch
 from .serializers import (
     FeedbackSerializer,
@@ -36,6 +36,12 @@ filters = [
     ),
     OpenApiParameter("stretch", int, enum=[0, 1]),
     OpenApiParameter("sourced_only", int),
+    OpenApiParameter(
+        "include_specs",
+        int,
+        enum=[0, 1],
+        description="Separate unpriced suggestions on empty available_only searches. No budget or availability guarantee.",
+    ),
     OpenApiParameter("page", int),
     OpenApiParameter("page_size", int),
 ]
@@ -118,7 +124,12 @@ class RecommendationAPIView(APIView):
             and query.get("available_only") == "1"
             and query.get("sourced_only") != "1"
         ):
+            response.data["sync_running"] = market_refresh_running()
             response.data["empty_hint"] = empty_market_hint(preference)
+            if query.get("include_specs") == "1":
+                response.data["spec_suggestions"] = SpecSuggestionSerializer(
+                    spec_suggestions(preference, profile), many=True
+                ).data
         return response
 
 

@@ -292,7 +292,11 @@ test("everyday first budget distinguishes unavailable prices and keeps prioritie
   await button(page, "نمایش پیشنهادها").click();
   // Only the 100M fixture has a verified offer. Don't change the budget silently.
   await expect(page.getByText(/ارزان‌ترین گزینهٔ تأییدشده/)).toBeVisible();
-  await expect(page.locator(".product")).toHaveCount(0);
+  const specs = page.getByRole("region", { name: "پیشنهاد بر اساس مشخصات" });
+  await expect(specs.locator(".product")).toHaveCount(4);
+  await expect(specs.getByText("قیمت نامشخص")).toHaveCount(4);
+  await expect(specs).not.toContainText("iPhone 17 Pro");
+  await expect(specs.locator(".price")).toHaveCount(0);
   await fits(page);
   await button(page, "تغییر بودجه").click();
   await expect(button(page, "تا ۶۰ میلیون")).toHaveAttribute(
@@ -308,4 +312,59 @@ test("everyday first budget distinguishes unavailable prices and keeps prioritie
   await button(page, "نمایش پیشنهادها").click();
   await page.getByRole("button", { name: /افزایش سقف به/ }).click();
   await expect(page.locator(".product h3").first()).toHaveText("iPhone 17 Pro");
+  await expect(specs).toHaveCount(0);
+});
+
+test("unfinished sync recovers with the same budget and no page reload", async ({
+  page,
+}) => {
+  await page.clock.install();
+  let requests = 0;
+  await page.route(
+    "**/gateway/api/recommendations/preview?**",
+    async (route) => {
+      const body = route.request().postDataJSON();
+      expect(body.max_price).toBe(60000000);
+      const response = await route.fetch();
+      const data = await response.json();
+      requests++;
+      if (requests === 1) {
+        await route.fulfill({ json: { ...data, sync_running: true } });
+      } else {
+        // Simulate a newly verified quote without mutating the shared fixture.
+        const spec = data.spec_suggestions[0];
+        await route.fulfill({
+          json: {
+            ...data,
+            sync_running: false,
+            count: 1,
+            results: [
+              {
+                ...spec,
+                latest_price: 52000000,
+                breakdown: {},
+                coverage: 90,
+                value_index: 50,
+              },
+            ],
+            spec_suggestions: [],
+            empty_hint: undefined,
+          },
+        });
+      }
+    },
+  );
+  await page.goto("/recommend");
+  await button(page, "تا ۶۰ میلیون").click();
+  await button(page, "مرحله بعد").click();
+  await button(page, "استفاده روزمره").click();
+  await button(page, "مرحله بعد").click();
+  await button(page, "نمایش پیشنهادها").click();
+  await expect(page.getByText(/به‌روزرسانی قیمت‌ها ادامه دارد/)).toBeVisible();
+  await expect(page.getByText(/افزایش سقف به/)).toHaveCount(0);
+  await page.clock.fastForward(31000);
+  await expect(page.locator(".product .price")).toContainText("۵۲٬۰۰۰٬۰۰۰");
+  await expect(page.getByText("پیشنهاد بر اساس مشخصات")).toHaveCount(0);
+  await page.clock.fastForward(61000);
+  expect(requests).toEqual(2);
 });
