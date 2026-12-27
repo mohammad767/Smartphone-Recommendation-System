@@ -6,6 +6,7 @@ from math import log2
 from statistics import mean
 
 from django.utils import timezone
+from django.db.models import F
 from .behavior import active_events
 
 HORIZON = timedelta(days=1)
@@ -20,9 +21,13 @@ def metrics(ranked, relevant):
     )
 
 
-def cases(since=None, until=None):
+def cases(since=None, until=None, *, shared=False):
     end = until or timezone.now()
     rows = active_events().filter(created_at__lte=end)
+    if shared:
+        rows = rows.filter(
+            created_at__gte=F("user__learningprofile__collaborative_since")
+        )
     if since:
         rows = rows.filter(created_at__gte=since)
     by_user = defaultdict(list)
@@ -58,7 +63,7 @@ def evaluate():
         if not top:
             continue
         brands.append(len({r[3] for r in top}) / len(top))
-        for _, _, price, _ in top:
+        for _, _, price, *_ in top:
             total += 1
             outside += int(
                 price < (slate["min"] or 0) or price > (slate["max"] or float("inf"))

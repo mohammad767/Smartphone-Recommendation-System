@@ -161,6 +161,10 @@ def learn(preference, user, visit=None):
         from .behavior import context
 
         behavior = context(user, visit, votes)
+        if profile.collaborative_since:
+            from .training import bonuses_for
+
+            behavior["hybrid"] = bonuses_for(user)
         summary.update(
             interactions=behavior["count"], session_models=len(behavior["session"])
         )

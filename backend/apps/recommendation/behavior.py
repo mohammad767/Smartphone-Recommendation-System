@@ -87,6 +87,8 @@ def log_results(request, items, preference, ranking, page_size):
                     r["score"],
                     r["latest_price"],
                     r["smartphone"].brand_id,
+                    r["feedback"],
+                    r.get("content_score", r["score"]),
                 ]
                 for r in items[:50]
             ],

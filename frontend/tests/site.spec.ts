@@ -170,6 +170,10 @@ test("email registration, saved results, feedback and repeat login", async ({
   await login();
   await button(page, "فعال کردن ثبت رفتار").click();
   await expect(button(page, "توقف و حذف سابقه")).toBeVisible();
+  const consent = page.getByLabel("مشارکت در پیشنهادهای گروهی");
+  await expect(consent).not.toBeChecked();
+  await consent.click();
+  await expect(consent).toBeChecked();
   await page.goto("/market");
   const observed = page.waitForResponse(
     (r) =>
@@ -180,6 +184,7 @@ test("email registration, saved results, feedback and repeat login", async ({
   expect((await observed).status()).toBe(204);
   await page.goto("/account");
   await expect(page.getByText(/۱ تعامل ثبت‌شده/)).toBeVisible();
+  await expect(consent).toBeChecked();
   page.once("dialog", (dialog) => dialog.accept());
   await button(page, "توقف و حذف سابقه").click();
   await expect(page.getByText(/۰ تعامل ثبت‌شده/)).toBeVisible();

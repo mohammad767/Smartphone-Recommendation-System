@@ -36,6 +36,7 @@ class LearningProfile(models.Model):
     # Last 20 explicit changes to priority ratios. No browsing or price history.
     priorities = models.JSONField(default=list)
     behavior_enabled = models.BooleanField(default=False)
+    collaborative_since = models.DateTimeField(null=True)
 
 
 class Interaction(models.Model):
@@ -53,3 +54,14 @@ class Interaction(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=["user", "-created_at"])]
+
+
+class HybridState(models.Model):
+    version = models.PositiveBigIntegerField(default=0)
+    report = models.JSONField(default=dict)
+
+
+class HybridPrediction(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    bonuses = models.JSONField()
+    trained_at = models.DateTimeField()

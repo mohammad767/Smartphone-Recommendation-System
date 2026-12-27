@@ -29,6 +29,11 @@ def market_schedule():
 
 app.conf.beat_schedule = {
     **market_schedule(),
+    "train-hybrid": {
+        "task": "apps.recommendation.tasks.train_hybrid",
+        "schedule": timedelta(days=1),
+        "options": {"expires": 3600},
+    },
     "expire-interactions": {
         "task": "apps.recommendation.tasks.expire_interactions",
         "schedule": timedelta(days=1),

@@ -2,6 +2,7 @@ from django.db import transaction
 from django.utils import timezone
 from .learning import learn
 from .behavior import log_results, record, WINDOW
+from .training import invalidate
 from .models import Interaction
 from .serializers import BehaviorInputSerializer, BehaviorSettingsSerializer
 from drf_spectacular.utils import extend_schema, extend_schema_view
@@ -247,6 +248,8 @@ class LearningAPI(PrivateAPI):
             user=request.user
         )
         profile.enabled = serializer.validated_data["enabled"]
+        if not profile.enabled and profile.collaborative_since:
+            invalidate()
         profile.save(update_fields=["enabled"])
         return Response({"enabled": profile.enabled})
 
@@ -256,6 +259,8 @@ class LearningAPI(PrivateAPI):
         profile, _ = LearningProfile.objects.select_for_update().get_or_create(
             user=request.user
         )
+        if profile.collaborative_since:
+            invalidate()
         Interaction.objects.filter(user=request.user).delete()
         profile.reset_at = timezone.now()
         profile.priorities = []
@@ -280,6 +285,7 @@ class BehaviorAPI(PrivateAPI):
         return Response(
             {
                 "enabled": profile.behavior_enabled,
+                "collaborative": bool(profile.collaborative_since),
                 "learning": profile.enabled,
                 "count": count,
             }
@@ -296,7 +302,15 @@ class BehaviorAPI(PrivateAPI):
             user=request.user
         )
         profile.behavior_enabled = data.validated_data["enabled"]
-        profile.save(update_fields=["behavior_enabled"])
+        consent = profile.behavior_enabled and data.validated_data.get(
+            "collaborative", bool(profile.collaborative_since)
+        )
+        if consent and not profile.collaborative_since:
+            profile.collaborative_since = timezone.now()
+        elif not consent and profile.collaborative_since:
+            profile.collaborative_since = None
+            invalidate()
+        profile.save(update_fields=["behavior_enabled", "collaborative_since"])
         if not profile.behavior_enabled:
             Interaction.objects.filter(user=request.user).delete()
         return self.get(request)
@@ -314,6 +328,10 @@ class BehaviorAPI(PrivateAPI):
     @extend_schema(request=None, responses={204: None})
     @transaction.atomic
     def delete(self, request):
-        LearningProfile.objects.select_for_update().get_or_create(user=request.user)
+        profile, _ = LearningProfile.objects.select_for_update().get_or_create(
+            user=request.user
+        )
+        if profile.collaborative_since:
+            invalidate()
         Interaction.objects.filter(user=request.user).delete()
         return Response(status=204)

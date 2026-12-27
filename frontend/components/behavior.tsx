@@ -7,7 +7,12 @@ import { Button } from "./ui/button";
 import { Retry } from "./cards";
 
 const path = "api/recommendations/behavior";
-type Settings = { enabled: boolean; learning: boolean; count: number };
+type Settings = {
+  collaborative: boolean;
+  enabled: boolean;
+  learning: boolean;
+  count: number;
+};
 
 function useBehavior() {
   const { data: s } = useSession();
@@ -49,9 +54,10 @@ export function BehaviorSettings() {
     client = useQueryClient();
   const [busy, setBusy] = useState(false);
   const enabled = q.data?.enabled;
-  async function change(reset = false) {
+  async function change(reset = false, collaborative?: boolean) {
     if (!s?.user || !q.data) return;
     if (
+      collaborative === undefined &&
       (reset || enabled) &&
       !window.confirm(
         "سابقهٔ رفتار پاک شود؟ علاقه‌مندی‌ها و هشدارهای شما باقی می‌مانند.",
@@ -63,7 +69,11 @@ export function BehaviorSettings() {
       await api(
         path,
         reset ? "DELETE" : "PUT",
-        reset ? undefined : { enabled: !enabled },
+        reset
+          ? undefined
+          : collaborative !== undefined
+            ? { enabled: true, collaborative }
+            : { enabled: !enabled },
         s.csrf,
       );
       await client.invalidateQueries({ queryKey: ["private", "behavior"] });
@@ -92,6 +102,24 @@ export function BehaviorSettings() {
           : "خاموش"}{" "}
         · {num(q.data.count)} تعامل ثبت‌شده
       </p>
+      {enabled && (
+        <div className="stack">
+          <label>
+            <input
+              type="checkbox"
+              checked={q.data.collaborative}
+              disabled={busy}
+              onChange={(e) => change(false, e.target.checked)}
+            />{" "}
+            مشارکت در پیشنهادهای گروهی
+          </label>
+          <small>
+            با فعال‌کردن این گزینه، رفتارهای بعدی شما برای آموزش و سنجش مدل
+            پیشنهاد به کاربران با سلیقهٔ مشابه استفاده می‌شود. با لغو رضایت، اثر
+            مدل تا آموزش دوباره حذف می‌شود.
+          </small>
+        </div>
+      )}
       <div className="row flex-wrap">
         <Button disabled={busy} onClick={() => change()}>
           {enabled ? "توقف و حذف سابقه" : "فعال کردن ثبت رفتار"}

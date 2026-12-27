@@ -78,6 +78,7 @@ class SavedSearchSerializer(serializers.ModelSerializer):
 
 
 class BehaviorSettingsSerializer(serializers.Serializer):
+    collaborative = serializers.BooleanField(required=False)
     enabled = serializers.BooleanField()
     learning = serializers.BooleanField(read_only=True)
     count = serializers.IntegerField(read_only=True)

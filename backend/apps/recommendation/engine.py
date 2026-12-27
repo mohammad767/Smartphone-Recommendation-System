@@ -4,6 +4,7 @@ from copy import copy
 from statistics import median
 
 from .behavior import adjust, diversify
+from .training import apply_bonus
 from .learning import learn, percentages
 from .price_filter import filter_by_price, unpriced_phones
 from .scoring import get_phone_scores, selfie_mp
@@ -143,6 +144,8 @@ def report(
             result = match(phone, preference, weights, votes, favorites)
             if available_only:
                 adjust(result, preference, profile.behavior)
+                if profile.behavior and profile.behavior.get("hybrid"):
+                    apply_bonus(result, profile.behavior["hybrid"])
             (extra if cap and phone.latest_price > cap else items).append(result)
 
     def order(item):
