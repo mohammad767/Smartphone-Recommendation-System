@@ -3,6 +3,7 @@
 from copy import copy
 from statistics import median
 
+from .behavior import adjust, diversify
 from .learning import learn, percentages
 from .price_filter import filter_by_price, unpriced_phones
 from .scoring import get_phone_scores, selfie_mp
@@ -140,6 +141,8 @@ def report(
             if not phone.latest_price or (sourced_only and not phone.source_url):
                 continue
             result = match(phone, preference, weights, votes, favorites)
+            if available_only:
+                adjust(result, preference, profile.behavior)
             (extra if cap and phone.latest_price > cap else items).append(result)
 
     def order(item):
@@ -147,6 +150,8 @@ def report(
 
     items.sort(key=order)
     extra.sort(key=order)
+    if available_only:
+        items = diversify(items)
     # Compare hardware utility per toman to the in-budget median. Brand and
     # personal bonuses cannot inflate the value index. Median efficiency = 50.
     pool = items or extra

@@ -122,6 +122,8 @@ export type Results = {
     enabled: boolean;
     base: Record<string, number>;
     preferences: number;
+    interactions: number;
+    session_models: number;
     searches: number;
     votes: number;
     favorites: number;

@@ -22,6 +22,8 @@ from .models import (
     Smartphone,
 )
 from .serializers import CatalogSerializer
+from apps.recommendation.behavior import record
+from apps.recommendation.models import Interaction
 
 
 class PointSerializer(serializers.ModelSerializer):
@@ -129,12 +131,17 @@ class FavoriteToggle(PersonalView):
     @extend_schema(request=None, responses={204: None})
     def put(self, request, pk):
         phone = get_object_or_404(Smartphone, pk=pk)
-        Favorite.objects.get_or_create(user=request.user, smartphone=phone)
+        _, created = Favorite.objects.get_or_create(user=request.user, smartphone=phone)
+        if created:
+            record(request, "favorite", [phone.pk])
         return Response(status=204)
 
     @extend_schema(responses={204: None})
     def delete(self, request, pk):
         Favorite.objects.filter(user=request.user, smartphone_id=pk).delete()
+        Interaction.objects.filter(
+            user=request.user, kind="favorite", smartphone_id=pk
+        ).delete()
         return Response(status=204)
 
 
@@ -189,9 +196,11 @@ class AlertDetail(PersonalView):
         data.is_valid(raise_exception=True)
         variant = get_object_or_404(PhoneVariant.objects.select_for_update(), pk=pk)
         target = data.validated_data["target_price"]
-        alert, _ = PriceAlert.objects.select_for_update().get_or_create(
+        alert, created = PriceAlert.objects.select_for_update().get_or_create(
             user=request.user, variant=variant, defaults={"target_price": target}
         )
+        if created:
+            record(request, "alert", [variant.smartphone_id])
         if alert.target_price != target:
             PriceNotification.objects.filter(alert=alert).delete()
             alert.target_price = target
@@ -211,5 +220,16 @@ class AlertDetail(PersonalView):
 
     @extend_schema(responses={204: None})
     def delete(self, request, pk):
-        PriceAlert.objects.filter(user=request.user, variant_id=pk).delete()
+        alerts = PriceAlert.objects.filter(user=request.user, variant_id=pk)
+        phone_id = alerts.values_list("variant__smartphone_id", flat=True).first()
+        alerts.delete()
+        if (
+            phone_id
+            and not PriceAlert.objects.filter(
+                user=request.user, variant__smartphone_id=phone_id
+            ).exists()
+        ):
+            Interaction.objects.filter(
+                user=request.user, kind="alert", smartphone_id=phone_id
+            ).delete()
         return Response(status=204)

@@ -1,4 +1,5 @@
 "use client";
+import { useObservation } from "./behavior";
 import { useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -99,6 +100,7 @@ function Watch({ id, link }: { id: number; link: string }) {
   );
 }
 export function Product({ p, original }: { p: Detail; original?: Variant }) {
+  useObservation("view", [p.id]);
   const [v, setV] = useState(original);
   const [photo, setPhoto] = useState(0);
   const [expanded, setExpanded] = useState(false);

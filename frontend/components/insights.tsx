@@ -248,7 +248,8 @@ export function LearningPanel({ results }: { results: Results }) {
   const [busy, setBusy] = useState(false);
   const { enabled, base, preferences, searches, votes, favorites } =
     results.learning;
-  const total = preferences + searches + votes + favorites;
+  const total =
+    preferences + searches + votes + favorites + results.learning.interactions;
   const rows = Object.entries(results.weights).map(([key, weight]) => ({
     title: weights[(key + "_weight") as keyof Weights],
     weight,
@@ -273,6 +274,7 @@ export function LearningPanel({ results }: { results: Results }) {
         reset ? undefined : { enabled: !enabled },
         session.csrf,
       );
+      await client.invalidateQueries({ queryKey: ["private", "behavior"] });
       await client.invalidateQueries({ queryKey: ["private", "suggestions"] });
       toast.success(
         reset
@@ -324,6 +326,13 @@ export function LearningPanel({ results }: { results: Results }) {
             {num(preferences)} تنظیم ذخیره‌شده · {num(searches)} جست‌وجوی
             ذخیره‌شده · {num(votes)} رأی · {num(favorites)} علاقه‌مندی
           </p>
+          {!!results.learning.interactions && (
+            <p className="subtle">
+              {num(results.learning.interactions)} مدل بررسی‌شده ·{" "}
+              {num(results.learning.session_models)} مدل در نیم ساعت اخیر همین
+              نشست
+            </p>
+          )}
           <div className="learning-grid">
             {rows.map(({ title, weight, original }) => (
               <div key={title}>

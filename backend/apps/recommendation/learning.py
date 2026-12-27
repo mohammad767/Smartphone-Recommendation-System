@@ -48,19 +48,22 @@ class RankingProfile:
     votes: dict
     favorites: set
     summary: dict
+    behavior: dict | None = None
 
 
 def percentages(weights):
     return {k: round(v * 100, 2) for k, v in weights.items()}
 
 
-def learn(preference, user):
+def learn(preference, user, visit=None):
     base = priorities(preference)
     summary = dict(
         enabled=False,
         base=percentages(base),
         preferences=0,
         searches=0,
+        interactions=0,
+        session_models=0,
         votes=0,
         favorites=0,
     )
@@ -153,4 +156,12 @@ def learn(preference, user):
             if gap > 0 and loss > gap / 2:
                 scale = min(scale, gap / (2 * loss))
     final = {k: w + scale * (adjusted[k] - w) for k, w in base.items()}
-    return RankingProfile(ratios(final), votes, favorites, summary)
+    behavior = None
+    if profile.behavior_enabled:
+        from .behavior import context
+
+        behavior = context(user, visit, votes)
+        summary.update(
+            interactions=behavior["count"], session_models=len(behavior["session"])
+        )
+    return RankingProfile(ratios(final), votes, favorites, summary, behavior)

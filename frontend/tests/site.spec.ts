@@ -168,6 +168,21 @@ test("email registration, saved results, feedback and repeat login", async ({
     await fits(page);
   }
   await login();
+  await button(page, "فعال کردن ثبت رفتار").click();
+  await expect(button(page, "توقف و حذف سابقه")).toBeVisible();
+  await page.goto("/market");
+  const observed = page.waitForResponse(
+    (r) =>
+      r.url().endsWith("/recommendations/behavior") &&
+      r.request().method() === "POST",
+  );
+  await page.locator(".product-link").first().click();
+  expect((await observed).status()).toBe(204);
+  await page.goto("/account");
+  await expect(page.getByText(/۱ تعامل ثبت‌شده/)).toBeVisible();
+  page.once("dialog", (dialog) => dialog.accept());
+  await button(page, "توقف و حذف سابقه").click();
+  await expect(page.getByText(/۰ تعامل ثبت‌شده/)).toBeVisible();
   await page.goto("/recommend");
   await button(page, "مرحله بعد").click();
   await button(page, "اقتصادی").click();

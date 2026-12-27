@@ -27,7 +27,13 @@ def market_schedule():
     return tasks
 
 
-app.conf.beat_schedule = market_schedule()
+app.conf.beat_schedule = {
+    **market_schedule(),
+    "expire-interactions": {
+        "task": "apps.recommendation.tasks.expire_interactions",
+        "schedule": timedelta(days=1),
+    },
+}
 
 
 @beat_init.connect

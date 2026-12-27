@@ -1,6 +1,9 @@
 from django.db import transaction
 from django.utils import timezone
 from .learning import learn
+from .behavior import log_results, record, WINDOW
+from .models import Interaction
+from .serializers import BehaviorInputSerializer, BehaviorSettingsSerializer
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from config.api_docs import available
 from drf_spectacular.utils import OpenApiParameter
@@ -97,7 +100,9 @@ class RecommendationAPIView(APIView):
         if ranking not in fields:
             return Response({"detail": "Invalid ranking."}, status=400)
         profile = learn(
-            preference, request.user if request.user.is_authenticated else None
+            preference,
+            request.user if request.user.is_authenticated else None,
+            request.session.get("recommendation_visit"),
         )
         results, picks, weights = report(
             preference,
@@ -106,7 +111,8 @@ class RecommendationAPIView(APIView):
             stretch=query.get("stretch") == "1",
             profile=profile,
         )
-        results.sort(key=lambda r: r[fields[ranking]], reverse=True)
+        if ranking != "score":
+            results.sort(key=lambda r: r[fields[ranking]], reverse=True)
         paginator = RecommendationPagination()
         page = paginator.paginate_queryset(results, request, view=self)
         response = paginator.get_paginated_response(
@@ -119,6 +125,14 @@ class RecommendationAPIView(APIView):
         )
         response.data["learning"] = profile.summary
         response.data["weights"] = weights
+        if (
+            request.method == "POST"
+            and profile.behavior is not None
+            and query.get("available_only") == "1"
+            and page
+            and paginator.page.number == 1
+        ):
+            log_results(request, results, preference, ranking, len(page))
         if (
             not results
             and query.get("available_only") == "1"
@@ -169,6 +183,11 @@ class FeedbackAPI(PrivateAPI):
             )
         else:
             Feedback.objects.filter(user=request.user, smartphone=phone).delete()
+        Interaction.objects.filter(
+            user=request.user, smartphone=phone, kind__in=["like", "dislike"]
+        ).delete()
+        if vote:
+            record(request, "like" if vote > 0 else "dislike", [phone.pk])
         return Response({"vote": vote})
 
 
@@ -237,7 +256,64 @@ class LearningAPI(PrivateAPI):
         profile, _ = LearningProfile.objects.select_for_update().get_or_create(
             user=request.user
         )
+        Interaction.objects.filter(user=request.user).delete()
         profile.reset_at = timezone.now()
         profile.priorities = []
         profile.save(update_fields=["reset_at", "priorities"])
+        return Response(status=204)
+
+
+class BehaviorAPI(PrivateAPI):
+    @extend_schema(responses=BehaviorSettingsSerializer)
+    def get(self, request):
+        profile = (
+            LearningProfile.objects.filter(user=request.user).first()
+            or LearningProfile()
+        )
+        count = (
+            Interaction.objects.filter(
+                user=request.user, created_at__gte=timezone.now() - WINDOW
+            )
+            .exclude(kind="slate")
+            .count()
+        )
+        return Response(
+            {
+                "enabled": profile.behavior_enabled,
+                "learning": profile.enabled,
+                "count": count,
+            }
+        )
+
+    @extend_schema(
+        request=BehaviorSettingsSerializer, responses=BehaviorSettingsSerializer
+    )
+    @transaction.atomic
+    def put(self, request):
+        data = BehaviorSettingsSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        profile, _ = LearningProfile.objects.select_for_update().get_or_create(
+            user=request.user
+        )
+        profile.behavior_enabled = data.validated_data["enabled"]
+        profile.save(update_fields=["behavior_enabled"])
+        if not profile.behavior_enabled:
+            Interaction.objects.filter(user=request.user).delete()
+        return self.get(request)
+
+    @extend_schema(request=BehaviorInputSerializer, responses={204: None})
+    def post(self, request):
+        data = BehaviorInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        ids = data.validated_data["ids"]
+        if Smartphone.objects.filter(pk__in=ids).count() != len(ids):
+            return Response(status=404)
+        record(request, data.validated_data["kind"], ids)
+        return Response(status=204)
+
+    @extend_schema(request=None, responses={204: None})
+    @transaction.atomic
+    def delete(self, request):
+        LearningProfile.objects.select_for_update().get_or_create(user=request.user)
+        Interaction.objects.filter(user=request.user).delete()
         return Response(status=204)

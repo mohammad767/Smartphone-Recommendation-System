@@ -3,6 +3,7 @@ import { backend } from "@/lib/server";
 
 type Context = { params: Promise<{ path: string[] }> };
 const routes: [RegExp, string[]][] = [
+  [/^api\/recommendations\/behavior$/, ["GET", "POST", "PUT", "DELETE"]],
   [
     /^api\/(smartphones(\/(compare|\d+(\/similar)?))?|alerts|favorites|variants\/\d+\/history|brands)$/,
     ["GET"],

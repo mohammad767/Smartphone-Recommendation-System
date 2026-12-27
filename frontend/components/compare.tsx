@@ -1,4 +1,5 @@
 "use client";
+import { useObservation } from "./behavior";
 import { presets, usePreferences } from "./wizard";
 import { useState } from "react";
 import Link from "next/link";
@@ -35,6 +36,10 @@ export function Compare() {
       ),
   });
   const rows = q.data || [];
+  useObservation(
+    "compare",
+    rows.map((p) => p.id),
+  );
   const preferences = usePreferences().data;
   const [profile, setProfile] = useState("0");
   const factors =

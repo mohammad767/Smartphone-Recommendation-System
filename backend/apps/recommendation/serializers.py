@@ -38,6 +38,8 @@ class LearningSettingsSerializer(serializers.Serializer):
 
 class LearningSummarySerializer(LearningSettingsSerializer):
     base = serializers.DictField(child=serializers.FloatField())
+    interactions = serializers.IntegerField()
+    session_models = serializers.IntegerField()
     preferences = serializers.IntegerField()
     searches = serializers.IntegerField()
     votes = serializers.IntegerField()
@@ -73,3 +75,26 @@ class SavedSearchSerializer(serializers.ModelSerializer):
     class Meta:
         model = SavedSearch
         fields = ["id", "created_at", "preferences", "results"]
+
+
+class BehaviorSettingsSerializer(serializers.Serializer):
+    enabled = serializers.BooleanField()
+    learning = serializers.BooleanField(read_only=True)
+    count = serializers.IntegerField(read_only=True)
+
+
+class BehaviorInputSerializer(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=["view", "compare"])
+    ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1, max_value=2**63 - 1),
+        min_length=1,
+        max_length=4,
+    )
+
+    def validate(self, attrs):
+        ids = attrs["ids"]
+        if len(set(ids)) != len(ids) or (attrs["kind"] == "view") != (len(ids) == 1):
+            raise serializers.ValidationError(
+                "Expected one view or two to four distinct comparisons."
+            )
+        return attrs

@@ -1,4 +1,5 @@
 "use client";
+import { BehaviorSettings } from "./behavior";
 import { SavedResults } from "./insights";
 import { useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -501,6 +502,7 @@ export function Account() {
           <PreferencesForm saved={pref.data ? setting(pref.data) : initial} />
         )}
       </div>
+      <BehaviorSettings />
       <SavedResults />
     </Private>
   );

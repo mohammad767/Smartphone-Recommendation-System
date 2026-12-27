@@ -35,3 +35,21 @@ class LearningProfile(models.Model):
     reset_at = models.DateTimeField(null=True)
     # Last 20 explicit changes to priority ratios. No browsing or price history.
     priorities = models.JSONField(default=list)
+    behavior_enabled = models.BooleanField(default=False)
+
+
+class Interaction(models.Model):
+    """Opt-in, per-account events. No raw session tokens, URLs or search text."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    smartphone = models.ForeignKey(
+        "smartphones.Smartphone", null=True, on_delete=models.CASCADE
+    )
+    kind = models.CharField(max_length=16)
+    visit = models.UUIDField(null=True)
+    price = models.PositiveBigIntegerField(null=True)
+    slate = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["user", "-created_at"])]
