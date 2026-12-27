@@ -37,6 +37,10 @@ async function gateway(req: NextRequest, context: Context) {
     const value = req.headers.get(name);
     if (value) headers.set(name, value);
   }
+  // Enable only behind an ingress that overwrites X-Real-IP on every request.
+  const realIP = req.headers.get("x-real-ip");
+  if (process.env.OTP_TRUST_INGRESS === "1" && realIP)
+    headers.set("X-Real-IP", realIP);
   const cookie = req.cookies
     .getAll()
     .filter((c) => ["sessionid", "csrftoken"].includes(c.name))
@@ -58,7 +62,12 @@ async function gateway(req: NextRequest, context: Context) {
       },
     );
     const output = new Headers({ "Cache-Control": "private, no-store" });
-    for (const key of ["content-type", "x-request-id", "retry-after"]) {
+    for (const key of [
+      "content-type",
+      "x-request-id",
+      "retry-after",
+      "x-otp-resend-after",
+    ]) {
       const v = response.headers.get(key);
       if (v) output.set(key, v);
     }

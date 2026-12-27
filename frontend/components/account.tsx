@@ -21,6 +21,7 @@ import {
   api,
   report,
   Failure,
+  type Captcha,
   useSession,
   useAlerts,
   useFavorites,
@@ -69,22 +70,55 @@ export function Login() {
     [message, setMsg] = useState(""),
     [sentAt, setSentAt] = useState(0),
     [now, setNow] = useState(0);
+  const [challenge, setChallenge] = useState<
+    (Captcha & { sending: boolean }) | null
+  >(null);
+  const [answer, setAnswer] = useState("");
+  const [delay, setDelay] = useState(30);
+  const [blockedUntil, setBlockedUntil] = useState(0);
+  const blocked = Math.max(0, Math.ceil((blockedUntil - now) / 1000));
+  function proof(sending: boolean) {
+    return challenge?.sending === sending && answer.length === 5
+      ? { captcha_id: challenge.captcha_id, captcha_answer: answer }
+      : {};
+  }
+  function handleError(error: unknown, sending: boolean) {
+    const failure = error instanceof Failure ? error : null;
+    setChallenge(failure?.challenge ? { ...failure.challenge, sending } : null);
+    setAnswer("");
+    if (failure?.retry) {
+      setNow(Date.now());
+      if (sending && ticket)
+        setDelay(Math.ceil((Date.now() - sentAt) / 1000) + failure.retry);
+      else setBlockedUntil(Date.now() + failure.retry * 1000);
+      setMsg("");
+    } else {
+      setMsg(
+        failure?.status === 400 && !sending
+          ? "کد نامعتبر یا منقضی شده است."
+          : (failure?.message ?? "خطا در ارتباط با سرور"),
+      );
+    }
+  }
   useEffect(() => {
-    if (!ticket || !email) return;
+    if (!ticket && !blocked) return;
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, [ticket, email]);
+  }, [ticket, blocked]);
   const elapsed = Math.floor((now - sentAt) / 1000);
-  const resendWait = Math.max(0, 30 - elapsed);
-  const expired = !!ticket && email && elapsed >= 120;
+  const resendWait = Math.max(0, delay - elapsed);
+  const expired = !!ticket && elapsed >= 120;
   async function sendCode(val: string) {
     const { temp_token } = await api<{ temp_token: string }>(
       "auth/request-otp",
       "POST",
-      email ? { email: val } : { phone: val },
+      { ...(email ? { email: val } : { phone: val }), ...proof(true) },
       s?.csrf,
+      (headers) => setDelay(Number(headers.get("x-otp-resend-after")) || 30),
     );
     const started = Date.now();
+    setChallenge(null);
+    setAnswer("");
     setSentAt(started);
     setNow(started);
     setTicket(temp_token);
@@ -95,11 +129,9 @@ export function Login() {
     setMsg("");
     try {
       await sendCode(destination);
-      toast.success("کد تازه ارسال شد. از آخرین ایمیل استفاده کن.");
+      toast.success("کد تازه ارسال شد. آخرین کد دریافتی را وارد کن.");
     } catch (error) {
-      setMsg(
-        error instanceof Failure ? error.message : "خطا در ارتباط با سرور",
-      );
+      handleError(error, true);
     } finally {
       setBusy(false);
     }
@@ -139,6 +171,8 @@ export function Login() {
             disabled={busy}
             aria-pressed={!email}
             onClick={() => {
+              setChallenge(null);
+              setAnswer("");
               setEmail(false);
               setMsg("");
             }}
@@ -150,6 +184,8 @@ export function Login() {
             disabled={busy}
             aria-pressed={email}
             onClick={() => {
+              setChallenge(null);
+              setAnswer("");
               setEmail(true);
               setMsg("");
             }}
@@ -184,7 +220,7 @@ export function Login() {
               const result = await api<Session>(
                 "auth/session",
                 "POST",
-                { temp_token: ticket, otp: val },
+                { temp_token: ticket, otp: val, ...proof(false) },
                 s?.csrf,
               );
               client.removeQueries({ queryKey: ["private"] });
@@ -193,13 +229,7 @@ export function Login() {
               toast.success("وارد حساب شدید.");
             }
           } catch (e) {
-            setMsg(
-              e instanceof Failure
-                ? e.status === 400 && ticket
-                  ? "کد نامعتبر یا منقضی شده است."
-                  : e.message
-                : "خطا در ارتباط با سرور",
-            );
+            handleError(e, !ticket);
           } finally {
             setBusy(false);
           }
@@ -226,25 +256,58 @@ export function Login() {
             }
           />
         </label>
+        {challenge && (
+          <label>
+            {challenge.sending && ticket
+              ? "عدد تصویر برای ارسال مجدد"
+              : "عدد تصویر امنیتی"}
+            <img
+              width="192"
+              height="64"
+              src={"data:image/png;base64," + challenge.captcha_image}
+              alt="تصویر امنیتی پنج‌رقمی"
+            />
+            <input
+              dir="ltr"
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={5}
+              value={answer}
+              onChange={(e) =>
+                setAnswer(
+                  e.target.value
+                    .replace(/[۰-۹]/g, (c) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(c)))
+                    .replace(/[٠-٩]/g, (c) => String("٠١٢٣٤٥٦٧٨٩".indexOf(c)))
+                    .replace(/[^0-9]/g, ""),
+                )
+              }
+            />
+          </label>
+        )}
+        {blocked > 0 && (
+          <p role="alert">تلاش دوباره تا {num(blocked)} ثانیهٔ دیگر</p>
+        )}
         {message && <p role="alert">{message}</p>}
-        {ticket && email && (
+        {ticket && (
           <div className="otp-note">
             <span>
               {expired
                 ? "اعتبار کد تمام شد. یک کد تازه بگیر."
                 : "زمان باقی‌مانده " + num(120 - elapsed) + " ثانیه"}
             </span>
-            <small>اگر ایمیل را نمی‌بینی، پوشهٔ هرزنامه را هم بررسی کن.</small>
+            {email && (
+              <small>اگر ایمیل را نمی‌بینی، پوشهٔ هرزنامه را هم بررسی کن.</small>
+            )}
           </div>
         )}
-        <Button disabled={busy || expired}>
+        <Button disabled={busy || expired || blocked > 0}>
           {busy ? "لطفاً صبر کنید…" : ticket ? "تأیید و ورود" : "دریافت کد ورود"}
         </Button>
-        {ticket && email && (
+        {ticket && (
           <Button
             type="button"
             variant="outline"
-            disabled={busy || resendWait > 0}
+            disabled={busy || resendWait > 0 || blocked > 0}
             onClick={resend}
           >
             {resendWait > 0
@@ -259,6 +322,8 @@ export function Login() {
             variant="ghost"
             onClick={() => {
               setTicket("");
+              setChallenge(null);
+              setAnswer("");
               setMsg("");
             }}
           >

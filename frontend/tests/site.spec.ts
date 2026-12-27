@@ -207,3 +207,49 @@ test("email expiration and resend timer", async ({ page }) => {
   await expect(resend).toBeDisabled();
   expect(requests).toEqual(2);
 });
+
+test("captcha, localized digits and server retry countdown", async ({
+  page,
+}) => {
+  await page.clock.install();
+  let requests = 0;
+  await page.route("**/gateway/auth/request-otp", async (route) => {
+    requests++;
+    if (requests === 1) {
+      await route.fulfill({
+        status: 403,
+        json: {
+          detail: "captcha_required",
+          captcha_id: "challenge",
+          captcha_image:
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        },
+      });
+    } else {
+      expect(route.request().postDataJSON()).toEqual({
+        email: "demo@example.org",
+        captcha_id: "challenge",
+        captcha_answer: "12345",
+      });
+      await route.fulfill({
+        status: 429,
+        headers: { "Retry-After": "60" },
+        json: {},
+      });
+    }
+  });
+  await page.goto("/login");
+  await button(page, "ایمیل").click();
+  await page.getByLabel("آدرس ایمیل").fill("demo@example.org");
+  const submit = button(page, "دریافت کد ورود");
+  await submit.click();
+  await page.getByLabel(/عدد تصویر امنیتی/).fill("۱۲۳۴۵");
+  await submit.click();
+  await expect(submit).toBeDisabled();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "تلاش دوباره" }),
+  ).toBeVisible();
+  await page.clock.fastForward(61000);
+  await expect(submit).toBeEnabled();
+  expect(requests).toEqual(2);
+});

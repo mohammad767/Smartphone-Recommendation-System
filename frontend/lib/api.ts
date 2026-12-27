@@ -4,10 +4,13 @@ import { toast } from "sonner";
 import { usePathname, useRouter } from "next/navigation";
 import type { Alert, Brand, Phone, Session } from "./types";
 
+export type Captcha = { captcha_id: string; captcha_image: string };
 export class Failure extends Error {
   constructor(
     public status: number,
     message: string,
+    public challenge?: Captcha,
+    public retry = 0,
   ) {
     super(message);
   }
@@ -17,6 +20,7 @@ export async function api<T>(
   method = "GET",
   body?: unknown,
   csrf?: string,
+  onSuccess?: (headers: Headers) => void,
 ): Promise<T> {
   const r = await fetch("/gateway/" + path, {
     method,
@@ -46,8 +50,23 @@ export async function api<T>(
             : "ارسال پیامک در دسترس نیست. تنظیمات درگاه پیامک را بررسی کنید."
           : "سرویس فعلاً در دسترس نیست.",
     };
-    throw new Failure(r.status, msg[r.status] || "ارتباط با سرور برقرار نشد.");
+    if (r.status === 403 && path.startsWith("auth/")) {
+      const data = await r.json().catch(() => null);
+      if (data?.detail === "captcha_required")
+        throw new Failure(
+          403,
+          "عدد داخل تصویر را وارد کن و دوباره تلاش کن.",
+          data,
+        );
+    }
+    throw new Failure(
+      r.status,
+      msg[r.status] || "ارتباط با سرور برقرار نشد.",
+      undefined,
+      retry,
+    );
   }
+  onSuccess?.(r.headers);
   return r.status === 204 ? (undefined as T) : await r.json();
 }
 export const data = async <T>(path: string) =>

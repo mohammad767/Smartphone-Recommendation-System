@@ -286,3 +286,20 @@ class OTPSession(models.Model):
     def __str__(self):
 
         return f"OTP Session #{self.pk}"
+
+
+class LoginEvent(models.Model):
+    """Pseudonymous OTP activity, shared by all application workers."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    ip_key = models.CharField(max_length=64)
+    subject = models.CharField(max_length=64, blank=True)
+    kind = models.CharField(max_length=32)
+    challenge_hash = models.CharField(max_length=64, blank=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["ip_key", "-created_at"]),
+            models.Index(fields=["subject", "-created_at"]),
+        ]

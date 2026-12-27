@@ -14,7 +14,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from django.conf import settings
-from rest_framework.throttling import AnonRateThrottle
+from .services.login_guard import OTPThrottle, guarded
 from .serializers import (
     RequestOTPSerializer,
     VerifyOTPSerializer,
@@ -30,15 +30,29 @@ from .services.otp import create_otp_session, request_email_otp, verify_otp
 from rest_framework_simplejwt.tokens import RefreshToken
 
 
-class OTPThrottle(AnonRateThrottle):
-    rate = "12/min"
+class CaptchaResponse(serializers.Serializer):
+    detail = serializers.CharField()
+    captcha_id = serializers.UUIDField()
+    captcha_image = serializers.CharField(
+        help_text="Base64 PNG. Valid for one attempt within two minutes."
+    )
+
+
+class OTPLimited(serializers.Serializer):
+    detail = serializers.CharField()
+
+
+def otp_responses(success):
+    return {200: success, 403: CaptchaResponse, 429: OTPLimited}
 
 
 @extend_schema_view(
     post=extend_schema(
         request=RequestOTPSerializer,
-        responses=inline_serializer(
-            "OTPTicket", fields={"temp_token": serializers.UUIDField()}
+        responses=otp_responses(
+            inline_serializer(
+                "OTPTicket", fields={"temp_token": serializers.UUIDField()}
+            )
         ),
     )
 )
@@ -50,6 +64,9 @@ class RequestOTPAPIView(APIView):
         serializer = RequestOTPSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         fields = serializer.validated_data
+        return guarded(request, fields, lambda: self.issue(fields))
+
+    def issue(self, fields):
         if "email" in fields:
             otp_data = request_email_otp(fields["email"])
         else:
@@ -66,13 +83,15 @@ class RequestOTPAPIView(APIView):
 @extend_schema_view(
     post=extend_schema(
         request=VerifyOTPSerializer,
-        responses=inline_serializer(
-            "TokenPair",
-            fields={
-                "access": serializers.CharField(),
-                "refresh": serializers.CharField(),
-                "user": UserReadSerializer(),
-            },
+        responses=otp_responses(
+            inline_serializer(
+                "TokenPair",
+                fields={
+                    "access": serializers.CharField(),
+                    "refresh": serializers.CharField(),
+                    "user": UserReadSerializer(),
+                },
+            )
         ),
     )
 )
@@ -86,9 +105,11 @@ class VerifyOTPAPIView(APIView):
 
         serializer.is_valid(raise_exception=True)
 
-        user = verify_otp(
-            serializer.validated_data["temp_token"], serializer.validated_data["otp"]
-        )
+        fields = serializer.validated_data
+        return guarded(request, fields, lambda: self.verify(fields))
+
+    def verify(self, fields):
+        user = verify_otp(fields["temp_token"], fields["otp"])
 
         if not user:
             return Response(
@@ -143,7 +164,9 @@ class SessionData(serializers.Serializer):
 
 @extend_schema_view(
     get=extend_schema(responses=SessionData),
-    post=extend_schema(request=VerifyOTPSerializer, responses=SessionData),
+    post=extend_schema(
+        request=VerifyOTPSerializer, responses=otp_responses(SessionData)
+    ),
     delete=extend_schema(responses=SessionData),
 )
 class BrowserSession(APIView):
@@ -169,7 +192,11 @@ class BrowserSession(APIView):
     def post(self, request):
         serializer = VerifyOTPSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = verify_otp(**serializer.validated_data)
+        fields = serializer.validated_data
+        return guarded(request, fields, lambda: self.verify(request, fields))
+
+    def verify(self, request, fields):
+        user = verify_otp(fields["temp_token"], fields["otp"])
         if not user:
             return Response({"detail": "Invalid OTP"}, status=400)
         login(request, user)

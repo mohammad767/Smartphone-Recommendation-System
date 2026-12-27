@@ -4,7 +4,7 @@ from django.core.management import call_command
 from django.test import override_settings
 from rest_framework.test import APITestCase
 
-from apps.accounts.models import User
+from apps.accounts.models import User, LoginEvent
 from apps.smartphones.models import Smartphone, PriceHistory
 from apps.users.models import UserPreference
 from apps.recommendation.scoring import performance_score
@@ -162,16 +162,33 @@ class LoginTests(APITestCase):
                 "otp": load_sender.return_value.call_args.args[1],
             }
 
+        from datetime import timedelta
+        from django.utils import timezone
+
         old = request_code()
-        current = request_code()
-        self.assertEqual(self.client.post("/auth/verify-otp/", old).status_code, 400)
-        for _ in range(4):
-            self.assertEqual(
-                self.client.post(
-                    "/auth/verify-otp/", dict(current, otp="000000")
-                ).status_code,
-                400,
-            )
         self.assertEqual(
-            self.client.post("/auth/verify-otp/", current).status_code, 400
+            self.client.post(
+                "/auth/request-otp/", {"phone": "+989123456789"}
+            ).status_code,
+            429,
         )
+        LoginEvent.objects.update(created_at=timezone.now() - timedelta(seconds=31))
+        current = request_code()
+        url = "/auth/verify-otp/"
+        self.assertEqual(self.client.post(url, old).status_code, 400)
+        for attempt in range(4):
+            payload = dict(current, otp="000000")
+            if attempt >= 2:
+                with patch(
+                    "apps.accounts.services.login_guard.picture", return_value="image"
+                ) as picture:
+                    result = self.client.post(url, payload)
+                self.assertEqual(result.status_code, 403)
+                payload.update(
+                    captcha_id=result.data["captcha_id"],
+                    captcha_answer=picture.call_args.args[0],
+                )
+            self.assertEqual(
+                self.client.post(url, payload).status_code, 429 if attempt == 3 else 400
+            )
+        self.assertEqual(self.client.post(url, current).status_code, 429)

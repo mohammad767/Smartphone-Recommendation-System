@@ -23,6 +23,7 @@ services:
   frontend:
     build: ./frontend
     environment:
+      OTP_TRUST_INGRESS: ${OTP_TRUST_INGRESS:-0}
       BACKEND_URL: http://web:8000
     ports:
       - "127.0.0.1:3000:3000"
@@ -52,6 +53,7 @@ services:
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-}
       DJANGO_ALLOWED_HOSTS: "${DJANGO_ALLOWED_HOSTS:-localhost 127.0.0.1 [::1]} web"
       FRONTEND_ORIGINS: "${FRONTEND_ORIGINS:-http://localhost:3000 http://127.0.0.1:3000}"
+      OTP_TRUSTED_PROXIES: ${OTP_TRUSTED_PROXIES:-}
       OTP_WEBHOOK_URL: ${OTP_WEBHOOK_URL:-}
       OTP_WEBHOOK_TOKEN: ${OTP_WEBHOOK_TOKEN:-}
       EMAIL_HOST: ${EMAIL_HOST:-}

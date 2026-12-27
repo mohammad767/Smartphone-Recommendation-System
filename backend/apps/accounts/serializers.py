@@ -9,7 +9,12 @@ from .models import (
 User = get_user_model()
 
 
-class RequestOTPSerializer(serializers.Serializer):
+class CaptchaFields(serializers.Serializer):
+    captcha_id = serializers.UUIDField(required=False)
+    captcha_answer = serializers.RegexField(r"^[0-9]{5}$", required=False, write_only=True)
+
+
+class RequestOTPSerializer(CaptchaFields):
 
     phone = serializers.CharField(max_length=13, required=False)
     email = serializers.EmailField(max_length=254, required=False)
@@ -37,7 +42,7 @@ class RequestOTPSerializer(serializers.Serializer):
         return attrs
 
 
-class VerifyOTPSerializer(serializers.Serializer):
+class VerifyOTPSerializer(CaptchaFields):
 
     temp_token = serializers.UUIDField()
 

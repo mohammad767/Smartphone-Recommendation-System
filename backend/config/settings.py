@@ -232,7 +232,7 @@ CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 # Isolate public catalog JSON from Celery and authentication state.
 CATALOG_REDIS_URL = os.getenv("CATALOG_REDIS_URL", "")
 
-# OTP and refresh throttles use a shared, private cache in production.
+# Refresh throttles use a shared, private cache in production.
 AUTH_REDIS_URL = os.getenv("AUTH_REDIS_URL", "")
 if AUTH_REDIS_URL:
     CACHES = {"default": {
@@ -253,3 +253,4 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 # Toman. Bounds apply to automated quotes, not user-defined alert targets.
 MIN_PHONE_PRICE = 1_000_000
 MAX_PHONE_PRICE = 2_000_000_000
+OTP_TRUSTED_PROXIES = os.getenv("OTP_TRUSTED_PROXIES", "").split()
