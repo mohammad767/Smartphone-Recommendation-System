@@ -61,4 +61,14 @@ jobs:
         working-directory: backend
         run: |
           python -m pip install -r requirements-dev.txt
-          python -m pytest -q ci/browser.py
+          python -m pytest -q -s ci/browser.py --junitxml=test-results/browser-integration.xml
+      - name: Upload browser test reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: browser-test-reports-${{ github.run_attempt }}
+          path: |
+            backend/test-results/browser-integration.xml
+            frontend/test-results/playwright.xml
+          retention-days: 14
+          if-no-files-found: warn
