@@ -1,5 +1,68 @@
 # گوشی‌یار | Smartphone Recommendation System
 
+یک وب‌اپلیکیشن فارسی برای پیدا کردن گوشی متناسب با بودجه و نیاز کاربر، مقایسهٔ مدل‌ها و نسخه‌های حافظه، و بررسی قیمت و ارزش خرید.
+
+Gooshiyar is a Persian-language smartphone discovery and recommendation application. It combines a Django REST backend, a Next.js frontend and scheduled price synchronization. The instructions below run the project locally; no public demo deployment is assumed.
+
+## قابلیت‌ها و معماری در یک نگاه
+
+| قابلیت | پیاده‌سازی |
+| --- | --- |
+| پیشنهاد گوشی بر اساس بودجه، دوربین، باتری، نمایشگر و کارایی | موتور امتیازدهی Django، مرتب‌سازی تطابق و ارزش خرید |
+| مقایسهٔ ۲ تا ۴ گوشی و بررسی نسخه‌های رم و حافظه | رابط Next.js/TypeScript و API کاتالوگ |
+| تاریخچهٔ قیمت، راهنمای خرید و هشدار قیمت | PostgreSQL، Celery و Redis |
+| ورود با شماره یا ایمیل، علاقه‌مندی و هشدار | کد یک‌بارمصرف و نشست کاربر؛ ارسال بیرونی نیاز به تنظیم درگاه دارد |
+| بررسی خودکار منابع و مدیریت کاتالوگ | Celery Beat، واردکنندهٔ داده و Django Admin |
+
+قیمت نمونهٔ توسعه واقعی نیست. قیمت بازار تنها پس از دریافت و اعتبارسنجی از منبع، برای همان نسخهٔ گوشی نمایش داده می‌شود. در صورت نبود قیمت معتبر، رابط آن را مشخص می‌کند. راهنمای خرید پیش‌بینی قطعی آینده نیست.
+
+```mermaid
+flowchart LR
+  User --> UI["Next.js / TypeScript"]
+  UI -->|"Same-origin gateway"| API["Django REST API"]
+  API --> DB[("PostgreSQL")]
+  API --> Cache[("Redis cache")]
+  Beat["Celery Beat"] --> Queue[("Redis broker")]
+  Queue --> Worker["Celery worker"]
+  Worker -->|"Price and catalog sync"| Sources["Configured market sources"]
+  Worker --> DB
+  Worker -->|"Opt-in alerts"| Mail["Configured SMTP"]
+```
+
+## شروع سریع | Quick start
+
+پیش‌نیاز: Git، Docker و Docker Compose. در محیط تازهٔ آزمایشی، بدون نیاز به سرویس پیامک، حساب ایمیل یا واکشی قیمت زنده:
+
+```sh
+git clone https://github.com/mohammad767/Smartphone-Recommendation-System.git
+cd Smartphone-Recommendation-System
+cp .env.example .env
+```
+
+برای `DB_PASSWORD` و `DJANGO_SECRET_KEY` دو مقدار تصادفی مجزا در فایل محیطی تعیین کنید (مثلاً با اجرای جداگانهٔ `openssl rand -hex 48`). این فایل را Commit نکنید. اگر در ویندوز PowerShell هستید به‌جای `cp` می‌توانید از `Copy-Item .env.example .env` استفاده کنید.
+
+```sh
+docker compose up -d --build --wait
+docker compose exec web python manage.py create_smartphone_data
+```
+
+| مسیر محلی | کاربرد |
+| --- | --- |
+| [رابط فارسی](http://127.0.0.1:3000/) | صفحهٔ اصلی |
+| [بازار گوشی](http://127.0.0.1:3000/market) | برای دیدن مدل‌های نمونه، فیلتر وضعیت قیمت را روی «همه» بگذارید |
+| [پیشنهاد هوشمند](http://127.0.0.1:3000/recommend) | تنظیم ترجیحات و بودجه؛ نتیجهٔ قیمت‌دار نیاز به قیمت معتبر دارد |
+| [مستندات Swagger](http://127.0.0.1:8000/api/docs/) | آزمون و بررسی API در محیط محلی |
+| [Health readiness](http://127.0.0.1:8000/health/ready/) | بررسی آمادگی وب‌سرور و وابستگی‌ها |
+
+برای مدیریت محلی دلخواه، `docker compose exec web python manage.py createsuperuser` را اجرا کنید. برای آزمون بک‌اند: `docker compose exec web pytest -q`. پروفایل اختیاری `prices` برای پردازشگر قیمت، زمان‌بندی و ایمیل است؛ پیش از فعال‌سازی، بخش راه‌اندازی قیمت و تنظیمات خارجی پایین را بخوانید. توقف معمولی با `docker compose down` حجم داده را حذف نمی‌کند.
+
+## ساختار و بررسی کیفیت
+
+- [Backend](backend/) — Python، Django REST Framework، مدل‌ها، مهاجرت‌ها، تست‌ها و پردازش‌های پس‌زمینه.
+- [Frontend](frontend/) — Next.js، TypeScript، رابط فارسی و آزمون‌های مرورگر.
+- [Docker Compose](docker-compose.yml) — محیط توسعه با PostgreSQL 16 و Redis 7.
+- [Backend CI](https://github.com/mohammad767/Smartphone-Recommendation-System/actions/workflows/backend.yml) و [Frontend CI](https://github.com/mohammad767/Smartphone-Recommendation-System/actions/workflows/frontend.yml) — بررسی‌های خودکار؛ وضعیت اجرای هر Commit را در Actions ببینید.
+
 رابط فارسی گوشی‌یار در `frontend/` با Next.js و TypeScript پیاده‌سازی شده است. برنامهٔ Django، کارهای Celery، داده‌های کاتالوگ، مهاجرت‌ها، تست‌ها و وابستگی‌های پایتون در `backend/` هستند. فایل‌های `.env` و `docker-compose.yml` در ریشهٔ مخزن می‌مانند. دستورهای Docker را در ریشه و دستورهای مستقیم پایتون را داخل `backend/` اجرا کنید.
 
 ## پیشنهاد شخصی و ورود با ایمیل
