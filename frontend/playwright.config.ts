@@ -2,6 +2,9 @@ import { defineConfig } from "@playwright/test";
 const baseURL = "http://127.0.0.1:3091";
 export default defineConfig({
   testDir: "./tests",
+  reporter: process.env.CI
+    ? [["list"], ["junit", { outputFile: "test-results/playwright.xml" }]]
+    : "list",
   use: {
     baseURL,
     launchOptions: {
