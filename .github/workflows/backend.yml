@@ -61,7 +61,17 @@ jobs:
           python -m pip check
           echo "DJANGO_SECRET_KEY=$(python -c 'import secrets; print(secrets.token_urlsafe(64))')" >> "$GITHUB_ENV"
       - name: Validate migrations, API schema and tests
+        env:
+          PYTEST_ADDOPTS: --junitxml=test-results/backend.xml
         run: cd backend && bash ci/check.sh
+      - name: Upload backend test report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: backend-test-report-${{ github.run_attempt }}
+          path: backend/test-results/backend.xml
+          retention-days: 14
+          if-no-files-found: warn
       - name: Build and verify the release image
         run: |
           docker build --target release -f backend/docker/Dockerfile -t "phones:$GITHUB_SHA" backend
