@@ -148,3 +148,5 @@ frontend/test-results/
 !frontend/lib/
 frontend/next-env.d.ts
 frontend/AGENTS.md
+
+/backend/test-results/
